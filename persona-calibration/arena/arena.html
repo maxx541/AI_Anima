@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Arena 人格校準</title>
+<!--
+Persona-calibration Arena — standalone frontend (no build step).
+Blind pairwise voting: which of two candidate replies sounds more like
+the character? Swipe left = left answer, swipe right = right answer
+(or tap a card). Also: both_ok（都可以）, bad（都不像）,
+discard（廢棄，題目有問題不計分）, per-match note, previous match.
+Keyboard: ← left, → right, ↑ both_ok, ↓ bad, Del discard, ⌫ previous.
+
+Data: on load it POSTs {action:"get_current_round",args:{}} to
+./actions (the Muse space RPC shape; see server/actions.ts).
+If that fails (opened as a plain file), it falls back to SAMPLE_ROUND
+below so the UI can be tried offline. Replace SAMPLE_ROUND / CHARACTER
+with your own character. Do NOT put real answer keys or voting records
+in a public copy — sample lines here are invented placeholders.
+
+Submit: POSTs {action:"submit_submission",args:{nickname,picks}} to
+./actions; on failure it downloads the same JSON so nothing is lost.
+Progress is kept in localStorage per round id, cleared after submit.
+-->
+<style>
+:root{
+--bg:#e9f4f6; --surface:#fff; --surface-alt:#dceef2; --text:#0b2239;
+--dim:#52768c; --border:#b9d6de; --accent:#0e9db8; --on-accent:#fff;
+--coral:#e85a3c; --radius:16px;
+}
+@media (prefers-color-scheme: dark){
+:root{ --bg:#081a2c; --surface:#102f4a; --surface-alt:#0b2239;
+--text:#e8f2f8; --dim:#8fb3c7; --border:#1e4a66; --accent:#38d6e8;
+--on-accent:#06222e; --coral:#ff7a5c;}
+}
+/* Stage colors: set_round's stage recolors the whole page. */
+.stage-standard{ --bg:#fdf3dd; --surface:#fffdf6; --surface-alt:#fbe9bd;
+--text:#3a2a08; --dim:#7a5c2e; --border:#e3c98a; --accent:#b45309;
+--on-accent:#fff; --coral:#c2410c;}
+.stage-stage2{ --bg:#f0eafc; --surface:#fff; --surface-alt:#e2d5fa;
+--text:#241243; --dim:#5f4b8b; --border:#c2a9ee; --accent:#6d28d9;
+--on-accent:#fff; --coral:#d9480f;}
+.stage-stage3{ --bg:#fdebec; --surface:#fff; --surface-alt:#fad3d8;
+--text:#3d0a14; --dim:#8a3a44; --border:#eda6b0; --accent:#be123c;
+--on-accent:#fff; --coral:#9a3412;}
+@media (prefers-color-scheme: dark){
+.stage-standard{ --bg:#2a1f08; --surface:#3d2e10; --surface-alt:#241a06;
+--text:#f7ead0; --dim:#d3b57c; --border:#6b5320; --accent:#f59e0b;
+--on-accent:#2a1a02; --coral:#fb923c;}
+.stage-stage2{ --bg:#1c1033; --surface:#2c1b52; --surface-alt:#170c2b;
+--text:#eee7fd; --dim:#b7a3e3; --border:#4c3480; --accent:#a78bfa;
+--on-accent:#1c0f38; --coral:#fdba74;}
+.stage-stage3{ --bg:#2b0d14; --surface:#451623; --surface-alt:#220a10;
+--text:#fde8ec; --dim:#e3a3ae; --border:#74304a; --accent:#fb7185;
+--on-accent:#330a14; --coral:#fdba74;}
+}
+*{ box-sizing:border-box;}
+body{ margin:0; background:var(--bg); color:var(--text);
+font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;}
+.wrap{ max-width:48rem; margin:0 auto; padding:1.25rem 1rem 3rem;}
+.font-script{ font-family:"Songti TC","PMingLiU","Noto Serif TC",serif;}
+.dim{ color:var(--dim);}.small{ font-size:.875rem;}
+.pill{ display:inline-block; border-radius:999px; background:var(--accent);
+color:var(--on-accent); padding:.15rem.65rem; font-size:.75rem; font-weight:700;}
+.banner{ display:flex; gap:.6rem; align-items:flex-start; border:1px solid var(--border);
+background:var(--surface); border-radius:var(--radius); padding:.75rem.9rem; margin-bottom:1rem;}
+button{ font:inherit; cursor:pointer; min-height:2.75rem;}
+.primary{ width:100%; border:0; border-radius:var(--radius); background:var(--accent);
+color:var(--on-accent); padding:.9rem 1rem; font-size:1.125rem; font-weight:700;}
+.primary:disabled{ opacity:.6;}
+.ghost{ flex:1; border:1px solid var(--border); border-radius:var(--radius);
+background:var(--surface); color:var(--text); padding:.75rem.5rem;}
+input[type=text]{ width:100%; border:1px solid var(--border); border-radius:var(--radius);
+background:var(--surface); color:var(--text); padding:.75rem 1rem; font-size:1rem; outline:none;}
+input[type=text]:focus{ border-color:var(--accent);}
+.bar{ height:.375rem; border-radius:999px; background:var(--surface-alt); overflow:hidden; margin-top:.5rem;}
+.bar>div{ height:100%; background:var(--accent); transition:width.2s;}
+.orig{ background:var(--surface-alt); border-radius:var(--radius); padding:.75rem 1rem;}
+.orig b{ color:var(--accent); margin-right:.5rem;}
+.script{ border:1px solid var(--border); background:var(--surface);
+border-radius:var(--radius); padding:1rem; margin-top:1.25rem;}
+.line{ display:grid; grid-template-columns:4.5rem 1fr; gap:.5rem; padding:.35rem 0; align-items:start;}
+.blank{ border:2px dashed var(--accent); background:var(--surface-alt);
+border-radius:var(--radius); padding:.75rem 1rem; text-align:center; min-height:3.5rem;
+display:flex; flex-direction:column; justify-content:center; gap:.15rem;}
+.blank.hint{ font-size:.75rem; color:var(--dim);}
+.blank.orig-line{ color:var(--dim); opacity:.75; white-space:pre-line;}
+.drag-zone{ position:relative; margin-top:.5rem; touch-action:pan-y; user-select:none;}
+.cards{ display:grid; grid-template-columns:1fr 1fr; gap:.5rem;}
+.cards.stacked{ grid-template-columns:1fr;}
+.card{ text-align:left; border:2px solid var(--border); background:var(--surface);
+color:var(--text); border-radius:var(--radius); padding:.75rem 1rem; min-height:9rem;}
+.cards.stacked.card{ min-height:6rem;}
+.card.side{ display:block; font-size:.8rem; color:var(--dim); margin-bottom:.5rem;}
+.card.text{ font-size:1.05rem; line-height:1.6; white-space:pre-line;}
+.card.selected,.card.highlighted{ border-color:var(--accent);}
+.card.highlighted{ background:var(--surface-alt);}
+.card.dimmed{ opacity:.5;}
+.badge{ position:absolute; top:.5rem; z-index:2; border-radius:999px; background:var(--accent);
+color:var(--on-accent); font-weight:700; padding:.25rem.75rem; pointer-events:none;}
+.badge.left{ left:.5rem;}.badge.right{ right:.5rem;}
+.row{ display:flex; gap:.5rem; margin-top:.75rem;}
+.vote{ flex:1; border-radius:var(--radius); background:var(--surface);
+padding:.85rem.25rem; font-size:1.05rem; font-weight:700;}
+.vote.both{ border:2px solid var(--accent); color:var(--accent);}
+.vote.bad{ border:2px solid var(--coral); color:var(--coral);}
+.vote.discard{ border:2px dashed var(--border); color:var(--dim);}
+.vote.on{ background:var(--surface-alt);}
+.error{ color:var(--coral); font-weight:600; text-align:center;}
+.hidden{ display:none!important;}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="dim">載入目前輪次中…</p></div>
+
+<script>
+"use strict";
+// ---- Configure for your character -------------------------------------
+const CHARACTER = "角色"; // shown in prompts, e.g. 哪一句比較像角色？
+const ACTIONS_URL = "./actions"; // Muse space RPC endpoint
+const SWIPE_THRESHOLD = 70; // px of drag before release = a vote
+
+// Invented placeholder round (NOT real lines) so the file works offline.
+// Real rounds come from the backend via set_round — see README.md.
+const SAMPLE_ROUND = {
+id: 0, label: "範例輪", stage: "stage1",
+stageLabel: "第一階段", stageNote: "單句對照：看場景與原台詞，選反應和語氣比較像角色的那句。",
+versions: ["vA", "vB"],
+pairs: [
+{ q: 1, emo: "得意", group: 1,
+scene: "（範例場景）對方差點跌倒，角色扶住了他。",
+orig: "（範例原台詞）怎麼樣，我很可靠吧？",
+left: { ver: "vA", run: 1, text: "小心一點，有我在不會讓你跌倒的。"},
+right: { ver: "vB", run: 1, text: "沒事吧？哼，我可是很可靠的。"}},
+{ q: 2, emo: "抗議", group: 1,
+scene: "（範例場景）對方叫了角色不喜歡的綽號。",
+orig: "（範例原台詞）不准這樣叫我。",
+dialogue: [
+{ speaker: "對方", text: "（範例）喂，小不點。", blank: false},
+{ speaker: CHARACTER, text: "", blank: true}
+],
+left: { ver: "vB", run: 1, text: "……請不要這樣稱呼我。"},
+right: { ver: "vA", run: 1, text: "不准！再叫一次試試看。"}}
+]
+};
+
+// ---- State -------------------------------------------------------------
+let round = null, phase = "intro", nickname = "", index = 0;
+let picks = [], notes = [], submitError = "", savedStats = null;
+const app = document.getElementById("app");
+const esc = (s) => String(s?? "").replace(/[&<>"']/g,
+(c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isDialogueStage = () => round.stage === "stage2" || round.stage === "stage3";
+const storageKey = () => `arena-progress-${round.id}-${round.label}`;
+
+async function callAction(action, args) {
+const res = await fetch(ACTIONS_URL, {
+method: "POST", headers: { "content-type": "application/json"},
+body: JSON.stringify({ action, args})
+});
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+const data = await res.json();
+return data.result?? data; // tolerate wrapped or bare responses
+}
+
+function loadProgress() {
+const total = round.pairs.length;
+picks = Array(total).fill(null); notes = Array(total).fill("");
+index = 0; nickname = "";
+try {
+const p = JSON.parse(localStorage.getItem(storageKey()) || "null");
+if (!p) return;
+nickname = typeof p.nickname === "string"? p.nickname: "";
+(p.picks || []).slice(0, total).forEach((v, i) => {
+if (["left","right","bad","both_ok","discard"].includes(v)) picks[i] = v;
+});
+(p.notes || []).slice(0, total).forEach((v, i) => {
+if (typeof v === "string") notes[i] = v;
+});
+index = Math.min(Math.max(0, p.index | 0), Math.max(0, total - 1));
+const firstNull = picks.indexOf(null);
+if (firstNull!== -1 && firstNull < index) index = firstNull;
+} catch { /* corrupted progress: start fresh */}
+}
+function saveProgress() {
+if (phase === "saved") return;
+try { localStorage.setItem(storageKey(),
+JSON.stringify({ nickname, index, picks, notes}));} catch {}
+}
+function tally() {
+const wins = {}; let bothOk = 0, bad = 0, discards = 0;
+round.pairs.forEach((pair, i) => {
+const c = picks[i];
+if (c === "bad") bad++;
+else if (c === "both_ok") bothOk++;
+else if (c === "discard") discards++;
+else if (c === "left" || c === "right") {
+const w = c === "left"? pair.left.ver: pair.right.ver;
+wins[w] = (wins[w] || 0) + 1;
+}
+});
+return { wins, bothOk, bad, discards};
+}
+function statsText(stats) {
+const winPart = round.versions.map((v) => `${v} 勝 ${stats.wins[v] || 0}`).join(" · ");
+return `${winPart} · 都可以 ${stats.bothOk?? stats.bothOks?? 0}` +
+` · 都不像 ${stats.bad?? stats.bads?? 0}` +
+((stats.discards || 0)? ` · 廢棄 ${stats.discards}`: "");
+}
+
+// ---- Rendering ---------------------------------------------------------
+function banner() {
+return `<div class="banner"><span class="pill">${esc(round.stageLabel)}</span>
+<span class="small">${esc(round.stageNote)}</span></div>`;
+}
+function render() {
+document.body.className = `stage-${round.stage}`;
+saveProgress();
+if (phase === "intro") return renderIntro();
+if (phase === "arena") return renderArena();
+if (phase === "done") return renderDone();
+return renderSaved();
+}
+function renderIntro() {
+const total = round.pairs.length;
+const answered = picks.filter(Boolean).length;
+app.innerHTML = `
+${banner()}
+<p class="small dim">${esc(round.label)} · ${total} 場 · 憑語氣直覺選</p>
+<h1 class="font-script">哪一句比較像${esc(CHARACTER)}？</h1>
+<p>每場先看場景和原台詞，左右兩份回答哪邊比較像${esc(CHARACTER)}，
+就往那邊滑——<b>向左滑選左邊、向右滑選右邊</b>（也可以直接點卡片）。
+兩邊都像就點「都可以」；都不對味點「兩個都不像」；
+題目本身有問題點「廢棄」，這場不計分。每場可填備註（選填）。
+版本是隱藏的，打完送出會存到後端。</p>
+<label class="small"><b>打標者暱稱（選填）</b>
+<input type="text" id="nickname" value="${esc(nickname)}"
+placeholder="不填就是預設暱稱" style="margin-top:.5rem"></label>
+<p><button class="primary" id="start">${
+answered === 0? "開始打標"
+: answered >= total? "已打完，去送出"
+: `繼續打標（已選 ${answered} / ${total} 場）`}</button></p>
+${answered? `<div class="row"><button class="ghost" id="restart">放棄進度，重新開始</button></div>`: ""}`;
+document.getElementById("nickname").addEventListener("input", (e) => {
+nickname = e.target.value; saveProgress();
+});
+document.getElementById("start").onclick = () => {
+phase = answered >= total? "done": "arena"; render();
+};
+const r = document.getElementById("restart");
+if (r) r.onclick = restart;
+}
+function dialogueHtml(pair) {
+const lines = pair.dialogue?.length? pair.dialogue
+: [{ speaker: CHARACTER, text: "", blank: true}];
+const blankTotal = lines.filter((l) => l.blank).length;
+const origLines = pair.orig.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+let blankSeen = 0;
+const rows = lines.map((line) => {
+let body;
+if (line.blank) {
+blankSeen++;
+const orig = blankTotal <= 1? pair.orig.trim()
+: origLines.length === blankTotal? (origLines[blankSeen - 1] || "")
+: blankSeen === 1? pair.orig.trim(): "";
+body = `<span class="blank"><span class="hint">（空格${
+blankTotal > 1? " " + blankSeen: ""}）${orig? "原台詞": "選下面一句填進來"}</span>${
+orig? `<span class="orig-line font-script">${esc(orig)}</span>`: ""}</span>`;
+} else {
+body = `<span class="${line.speaker === "旁白"? "dim": "font-script"}"
+style="font-size:1.05rem;line-height:1.6">${esc(line.text)}</span>`;
+}
+return `<div class="line"><span style="font-weight:700${
+line.speaker === CHARACTER? ";color:var(--accent)": ""}">${
+esc(line.speaker)}${line.speaker? "：": ""}</span>${body}</div>`;
+}).join("");
+const situation = round.stage === "stage3" &&!pair.scene.includes("（空格）")
+? `<p class="orig" style="margin-top:1.25rem"><b>情境</b>${esc(pair.scene)}</p>`: "";
+return `${situation}<div class="script">${rows}</div>`;
+}
+function renderArena() {
+const pair = round.pairs[index], total = round.pairs.length;
+const answered = picks.filter(Boolean).length;
+const dialogue = isDialogueStage() || pair.dialogue?.length;
+app.innerHTML = `
+<div class="small dim" style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
+<span><span class="pill">${esc(round.stageLabel)}</span>
+${esc(round.label)}・第${pair.q}題・第${pair.group?? 1}組（${index + 1} / ${total} 場）</span>
+<span>選比較像${esc(CHARACTER)}的那邊</span></div>
+<div class="bar"><div style="width:${(answered / total) * 100}%"></div></div>
+${dialogue? dialogueHtml(pair): `
+<p style="font-size:1.1rem;line-height:1.6;margin-top:1.25rem">${esc(pair.scene)}</p>
+<p class="orig"><b>原台詞</b><span class="font-script" style="font-size:1.1rem">${esc(pair.orig)}</span></p>`}
+<p class="small dim" style="text-align:center;font-weight:600">
+← 向左滑選左邊 · 向右滑選右邊 →（也可以直接點卡片）</p>
+<div class="drag-zone" id="drag">
+<span class="badge left hidden" id="badge-left"></span>
+<span class="badge right hidden" id="badge-right"></span>
+<div class="cards ${dialogue? "stacked": ""}" id="cards">
+${cardHtml("left", pair.left.text, dialogue)}
+${cardHtml("right", pair.right.text, dialogue)}
+</div>
+</div>
+<p><input type="text" id="note" value="${esc(notes[index] || "")}"
+placeholder="備註（選填）：為什麼選這邊／哪裡不對" aria-label="本場備註"></p>
+<div class="row">
+<button class="vote both ${picks[index] === "both_ok"? "on": ""}" data-choice="both_ok">○ 都可以</button>
+<button class="vote bad ${picks[index] === "bad"? "on": ""}" data-choice="bad">✕ 都不像</button>
+<button class="vote discard ${picks[index] === "discard"? "on": ""}" data-choice="discard">⊘ 廢棄</button>
+${index > 0? `<button class="ghost" id="prev">上一場</button>`: ""}
+</div>
+<p class="small dim" style="text-align:center">鍵盤：← 左邊 · → 右邊 · ↑ 都可以 · ↓ 都不像 · Del 廢棄 · ⌫ 上一場</p>`;
+app.querySelectorAll("[data-choice]").forEach((b) =>
+b.onclick = () => choose(b.dataset.choice));
+app.querySelectorAll(".card").forEach((b) =>
+b.onclick = () => { if (!dragMoved) choose(b.dataset.side);});
+const prev = document.getElementById("prev");
+if (prev) prev.onclick = () => { index--; render();};
+document.getElementById("note").addEventListener("input", (e) => {
+notes[index] = e.target.value; saveProgress();
+});
+wireDrag();
+}
+function cardHtml(side, text, stacked) {
+const label = stacked
+? (side === "left"? "← 左邊這份（向左滑）": "右邊這份（向右滑）→")
+: (side === "left"? "← 左邊": "右邊 →");
+return `<button class="card ${picks[index] === side? "selected": ""}"
+data-side="${side}" aria-label="選${side === "left"? "左": "右"}邊這份">
+<span class="side">${label}${picks[index] === side? " · 上次選這邊": ""}</span>
+<span class="text">${esc(text)}</span></button>`;
+}
+function renderDone() {
+const stats = tally();
+const noteCount = notes.filter((n) => n.trim()).length;
+app.innerHTML = `
+${banner()}
+<h2 class="font-script">${round.pairs.length} 場打完了</h2>
+<p style="font-size:1.1rem">這次的選擇（${esc(round.label)}）：${esc(statsText(stats))}
+${noteCount? `· 備註 ${noteCount} 則`: ""}</p>
+<p class="dim">打標者：${esc(nickname.trim() || "（預設暱稱）")}。
+按送出後整份結果會存到後端。</p>
+<p><button class="primary" id="submit">送出結果，存到後端</button></p>
+${submitError? `<p class="error" role="alert">${esc(submitError)}</p>`: ""}
+<div class="row">
+<button class="ghost" id="back">回去修改</button>
+<button class="ghost" id="restart">重打一次</button>
+</div>`;
+document.getElementById("submit").onclick = submit;
+document.getElementById("back").onclick = () => {
+index = round.pairs.length - 1; phase = "arena"; render();
+};
+document.getElementById("restart").onclick = restart;
+}
+function renderSaved() {
+app.innerHTML = `
+<div style="border:1px solid var(--accent);background:var(--surface);
+border-radius:var(--radius);padding:1.25rem;text-align:center">
+<p><span class="pill">${esc(round.stageLabel)}</span></p>
+<h2 class="font-script">已保存到後端</h2>
+<p>${esc(round.label)}：${esc(statsText(savedStats || tally()))}</p>
+</div>
+<p><button class="primary" id="restart">再打一次</button></p>`;
+document.getElementById("restart").onclick = restart;
+}
+function restart() {
+picks = Array(round.pairs.length).fill(null);
+notes = Array(round.pairs.length).fill("");
+index = 0; submitError = ""; savedStats = null; phase = "intro";
+try { localStorage.removeItem(storageKey());} catch {}
+render();
+}
+function choose(choice) {
+picks[index] = choice;
+if (index + 1 >= round.pairs.length) phase = "done";
+else index++;
+render();
+}
+
+// ---- Swipe --------------------------------------------------------------
+let dragX = 0, dragging = false, dragStartX = 0, dragMoved = false;
+function wireDrag() {
+const zone = document.getElementById("drag");
+const cards = document.getElementById("cards");
+const badgeL = document.getElementById("badge-left");
+const badgeR = document.getElementById("badge-right");
+const paint = () => {
+cards.style.transform = `translateX(${dragX}px) rotate(${dragX * 0.015}deg)`;
+cards.style.transition = dragging? "none": "transform 200ms ease-out";
+const ready = Math.abs(dragX) >= SWIPE_THRESHOLD;
+badgeL.classList.toggle("hidden", dragX > -24);
+badgeR.classList.toggle("hidden", dragX < 24);
+badgeL.textContent = ready? "放開選左邊": "← 選左邊";
+badgeR.textContent = ready? "放開選右邊": "選右邊 →";
+badgeL.style.opacity = Math.min(1, -dragX / SWIPE_THRESHOLD);
+badgeR.style.opacity = Math.min(1, dragX / SWIPE_THRESHOLD);
+cards.children[0].classList.toggle("highlighted", dragX <= -24);
+cards.children[1].classList.toggle("highlighted", dragX >= 24);
+cards.children[0].classList.toggle("dimmed", dragX >= 24);
+cards.children[1].classList.toggle("dimmed", dragX <= -24);
+};
+zone.addEventListener("pointerdown", (e) => {
+if (e.pointerType === "mouse" && e.button!== 0) return;
+dragStartX = e.clientX; dragMoved = false; dragging = true; dragX = 0;
+zone.setPointerCapture(e.pointerId);
+});
+zone.addEventListener("pointermove", (e) => {
+if (!dragging) return;
+const dx = e.clientX - dragStartX;
+if (Math.abs(dx) > 8) dragMoved = true;
+dragX = Math.max(-180, Math.min(180, dx)); paint();
+});
+const end = () => {
+if (!dragging) return;
+dragging = false;
+const dx = dragX; dragX = 0;
+if (dx <= -SWIPE_THRESHOLD) return choose("left");
+if (dx >= SWIPE_THRESHOLD) return choose("right");
+paint();
+setTimeout(() => { dragMoved = false;}, 0); // swallow the click after a drag
+};
+zone.addEventListener("pointerup", end);
+zone.addEventListener("pointercancel", end);
+}
+document.addEventListener("keydown", (e) => {
+if (phase!== "arena") return;
+const t = e.target;
+if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+if (e.key === "ArrowLeft") choose("left");
+else if (e.key === "ArrowRight") choose("right");
+else if (e.key === "ArrowUp") { e.preventDefault(); choose("both_ok");}
+else if (e.key === "ArrowDown") { e.preventDefault(); choose("bad");}
+else if (e.key === "Delete") { e.preventDefault(); choose("discard");}
+else if (e.key === "Backspace" && index > 0) { e.preventDefault(); index--; render();}
+});
+
+// ---- Submit --------------------------------------------------------------
+async function submit() {
+const payload = {
+nickname: nickname.trim(),
+picks: round.pairs.map((pair, i) => ({
+q: pair.q, emo: pair.emo, group: pair.group?? 1,
+leftVer: pair.left.ver, leftRun: pair.left.run,
+rightVer: pair.right.ver, rightRun: pair.right.run,
+choice: picks[i] || "bad", note: (notes[i] || "").trim()
+}))
+};
+const btn = document.getElementById("submit");
+btn.disabled = true; btn.textContent = "送出中…";
+try {
+const saved = await callAction("submit_submission", payload);
+savedStats = saved.stats || tally();
+phase = "saved";
+try { localStorage.removeItem(storageKey());} catch {}
+render();
+} catch (err) {
+// No backend (plain file / offline): download the exact submission JSON
+// so the votes can be imported later instead of being lost.
+const blob = new Blob([JSON.stringify(
+{ roundLabel: round.label,...payload}, null, 2)],
+{ type: "application/json"});
+const a = document.createElement("a");
+a.href = URL.createObjectURL(blob);
+a.download = `arena-submission-${round.label}.json`;
+a.click(); URL.revokeObjectURL(a.href);
+submitError = "後端送出失敗，已下載結果 JSON，請交給管理者匯入。";
+phase = "done"; render();
+}
+}
+
+// ---- Boot ------------------------------------------------------------------
+(async () => {
+try {
+const data = await callAction("get_current_round", {});
+round = data.pairs?.length? data: SAMPLE_ROUND;
+} catch { round = SAMPLE_ROUND;}
+loadProgress();
+render();
+})();
+</script>
+</body>
+</html>

@@ -45,7 +45,8 @@ Slack 路線（`monitor-slack/`，Socket Mode）保留作備用，ATRI 已連通
 | [`personas/`](personas/README.md) | 角色人格檔（Monika 可直接用；ATRI 人格不公開） | 2. 放自己的人格 |
 | [`memory-store/`](memory-store/README.md) | 長期記憶 DB、情緒/關係狀態、衰減整理、備份還原 | 3. 初始化空記憶庫 |
 | [`diary/`](diary/README.md) | 每日日記寫作流程＋筆記本 PNG 渲染 | 4. 需要時加 |
-| [`persona-calibration/`](persona-calibration/README.md) | 人格校準方法（挖空測驗、盲選） | 5. 需要時加 |
+| [`rendering/`](rendering/README.md) | Discord 訊息卡渲染（頭像＋名字＋訊息）；字型自備不附 | 需要時加 |
+| [`persona-calibration/`](persona-calibration/README.md) | 人格校準方法（挖空測驗、盲選）＋[`arena/`](persona-calibration/arena/README.md) 競技場程式 | 5. 需要時加 |
 | [`docs/`](docs/) | Gemini 分流、[聊天節奏](docs/chat-rhythm.md)、[TTS](docs/tts.md)、[排程](docs/schedules.md)、[社群](docs/social.md)、[手機端](docs/phone-end.md)、[生圖](docs/image-gen.md) | 隨時 |
 | 根目錄 | `worker-prompt.md`（worker 流程模板）、`ARCHITECTURE.md`（總覽） | 跟 monitor 一起 |
 

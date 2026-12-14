@@ -13,6 +13,7 @@ Claude Code）clone 後就能建自己的空記憶庫，照同一套流程扮演
 | `consolidate.py` | 定期整理：去重、importance 衰減、封存低重要度記憶 |
 | `context.py` | 一次撈齊：memories + state + growth + open_loops |
 | `corrections.py` | 錯誤自動追回佇列（工具失敗/說錯話，之後主動補送修正） |
+| `discord_history.py` | 翻頻道歷史＋全伺服器關鍵字搜尋（from:+keyword、total_results、jump_url），用法與隱私界線見 [`discord-history.md`](discord-history.md) |
 | `offload.py` | 便宜模型分流記帳（見 `../docs/gemini-offload.md`） |
 | `schema.sql` | 完整 DDL（建表語句正本） |
 | `init_db.py` | 建空 DB（拒絕覆寫既有 DB） |

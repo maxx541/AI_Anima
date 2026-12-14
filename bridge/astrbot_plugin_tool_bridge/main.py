@@ -229,34 +229,6 @@ class ToolBridgePlugin(Star):
                     timeout_seconds=AUDIO_DEADLINE_SECONDS + 3,
                 )
             )
-            registry.register(
-                ToolSpec(
-                    name="make_voice_message",
-                    description=(
-                        "Convert ONE short voice clip (mp3/m4a/ogg/wav passed as "
-                        "base64, <=1 MiB, <=60 s) into a Discord voice-message-ready "
-                        ".ogg (Opus) and return a one-time download path plus "
-                        "durationSecs and a 256-point base64 waveform. To send it: "
-                        "attach ONLY that .ogg, leave message content empty, set "
-                        "flags=8192 and put duration_secs/waveform in the "
-                        "attachment metadata. Not read-only: it stores a file for "
-                        f"{AUDIO_TTL_MIN} minutes. Fetch with a plain HTTPS GET on "
-                        "<public host>+<downloadPath> (no token; one-time path)."
-                    ),
-                    input_schema={
-                        "type": "object",
-                        "properties": {
-                            "audio_base64": {"type": "string", "minLength": 100, "maxLength": 1_450_000},
-                        },
-                        "required": ["audio_base64"],
-                        "additionalProperties": False,
-                    },
-                    handler=self._make_voice_message,
-                    risk="media",
-                    timeout_seconds=40,
-                    max_body_bytes=PHONE_ALARM_MAX_BODY,
-                )
-            )
         phone_token = None
         phone_ui = None
         phone_web = None
@@ -484,54 +456,6 @@ class ToolBridgePlugin(Star):
             "mimeType": entry.mime_type,
             "sizeBytes": entry.size_bytes,
             "durationSec": fetched.duration_sec,
-            "expiresInSeconds": AUDIO_TTL_MIN * 60,
-            "downloadPath": f"/mcp/media/{entry.id}",
-        }
-
-    async def _make_voice_message(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        import base64
-        import binascii
-
-        from .voice_msg import VoiceError, make_voice_message
-
-        vault = self._vault
-        if vault is None:
-            raise ToolError("disabled", "audio preparation is disabled")
-        try:
-            vault.check_rate()
-        except Exception as exc:
-            raise ToolError(getattr(exc, "code", "rate_limited"), str(exc)) from exc
-        try:
-            data = base64.b64decode(arguments["audio_base64"], validate=True)
-        except (binascii.Error, ValueError):
-            raise ToolError("bad_audio", "audio_base64 is not valid base64") from None
-        if vault.slot.locked():
-            raise ToolError("busy", "another audio is being prepared")
-        async with vault.slot:
-            try:
-                res = await make_voice_message(
-                    data, Path(StarTools.get_data_dir(PLUGIN_NAME)) / "audio_work"
-                )
-            except VoiceError as exc:
-                vault.record_failure()
-                raise ToolError(exc.code, exc.message) from exc
-            try:
-                entry = vault.add(res.path, filename="voice-message.ogg", mime_type="audio/ogg")
-            except Exception as exc:
-                raise ToolError(getattr(exc, "code", "vault_error"), str(exc)) from exc
-            finally:
-                try:
-                    res.path.unlink()
-                except OSError:
-                    pass
-        logger.info(f"[tool_bridge] voice message prepared size={entry.size_bytes}")
-        return {
-            "id": entry.id,
-            "filename": entry.filename,
-            "mimeType": entry.mime_type,
-            "sizeBytes": entry.size_bytes,
-            "durationSecs": res.duration_secs,
-            "waveform": res.waveform_b64,
             "expiresInSeconds": AUDIO_TTL_MIN * 60,
             "downloadPath": f"/mcp/media/{entry.id}",
         }

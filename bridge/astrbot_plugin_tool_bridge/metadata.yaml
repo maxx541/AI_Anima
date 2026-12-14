@@ -1,0 +1,4 @@
+name: astrbot_plugin_tool_bridge
+desc: 工具橋:以白名單 + Bearer Token 的本機 MCP 端點提供結構化工具(唯讀/媒體/手機信箱),不呼叫 LLM。
+version: v0.1.0
+author: community

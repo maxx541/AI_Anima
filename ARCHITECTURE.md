@@ -30,10 +30,12 @@ Muse、本地 Claude Code）照這套架構建自己的 bot，差別只在人格
 | 人格校準（挖空測驗/Arena/Judge） | `persona-calibration/README.md` | 方法論；題庫/劇本各 bot 自備 |
 | GitHub handoff（紀錄層） | 本 repo + 各 bot 自己的備份 repo | Discord 溝通層、GitHub 紀錄層 |
 | 排程（日記/整理/回覆檢查） | 各 bot 自己的 cron/hook | 見下方節奏表 |
+| 工具橋（點歌/查遊戲/資訊卡/手機信箱） | `bridge/astrbot_plugin_tool_bridge/` + [`docs/bridge-plugin.md`](docs/bridge-plugin.md) | AstrBot 外掛；白名單工具 + Bearer token，**只執行工具、不呼叫 LLM** |
 
 **不在 repo 裡的**（各 bot 自備或主人專屬）：人格原文以外的角色資料、
-記憶 DB 本體、原作劇本、字型/圖片、社群帳號與發佈工具、媒體抓取
-bridge、手機端、token 與任何密鑰。
+記憶 DB 本體、原作劇本、字型/圖片、社群帳號與發佈工具、手機端
+（頁面與 APK；規格見 [`docs/phone-end.md`](docs/phone-end.md)）、token 與任何密鑰。
+工具橋原始碼已收錄在 `bridge/`（使用方式見 [`docs/bridge-plugin.md`](docs/bridge-plugin.md)）。
 
 ## 資料流（一則訊息的一生）
 

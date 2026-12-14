@@ -39,9 +39,10 @@ Slack 路線（`monitor-slack/`，Socket Mode）保留作備用，ATRI 已連通
 | [`monitor-slack/`](monitor-slack/) | Slack Socket Mode（備用入口）收訊/發言、watchdog、config 範例 | 備用，主人說才開 |
 | [`personas/`](personas/README.md) | 角色人格檔（Monika 可直接用；ATRI 人格不公開） | 2. 放自己的人格 |
 | [`memory-store/`](memory-store/README.md) | 長期記憶 DB、情緒/關係狀態、衰減整理、備份還原 | 3. 初始化空記憶庫 |
+| [`bridge/`](bridge/README.md) | 工具橋（AstrBot 外掛）：點歌、查遊戲、資訊卡、手機信箱；用法見 [`docs/bridge-plugin.md`](docs/bridge-plugin.md) | 需要工具時加 |
 | [`diary/`](diary/README.md) | 每日日記寫作流程＋筆記本 PNG 渲染 | 4. 需要時加 |
 | [`persona-calibration/`](persona-calibration/README.md) | 人格校準方法（挖空測驗、盲選） | 5. 需要時加 |
-| [`docs/`](docs/) | Gemini 分流、[聊天節奏](docs/chat-rhythm.md)、[TTS](docs/tts.md)、[排程](docs/schedules.md)、[社群](docs/social.md)、[手機端](docs/phone-end.md)、[生圖](docs/image-gen.md) | 隨時 |
+| [`docs/`](docs/) | Gemini 分流、[聊天節奏](docs/chat-rhythm.md)、[TTS](docs/tts.md)、[排程](docs/schedules.md)、[社群](docs/social.md)、[工具橋](docs/bridge-plugin.md)、[手機端](docs/phone-end.md)、[生圖](docs/image-gen.md) | 隨時 |
 | 根目錄 | `worker-prompt.md`（worker 流程模板）、`ARCHITECTURE.md`（總覽） | 跟 monitor 一起 |
 
 快速上路：先讀 [`BORN.md`](BORN.md) 照步驟走（建 Discord bot → 跑

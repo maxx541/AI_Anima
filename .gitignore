@@ -1,0 +1,12 @@
+config.yaml
+.env
+reply_queue.json*
+reply_outbox.json*
+reply_outbox.rejected.json*
+seen.json*
+sent.json*
+monitor.heartbeat
+monitor.pid
+monitor.log*
+watchdog.lock
+__pycache__/

@@ -25,6 +25,11 @@ def bigrams(text):
         else: toks.extend(run[i:i+2] for i in range(len(run)-1))
     return " ".join(toks)
 
+# Negation markers: two texts that differ in these are never merged
+# ("不喜歡貓" must not reinforce "喜歡貓").
+NEGATIONS=set("不沒没別别非無无未莫勿")
+def negations(text): return {c for c in text or "" if c in NEGATIONS}
+
 def connect(db=None):
     con=sqlite3.connect(db or DB); con.row_factory=sqlite3.Row
     con.executescript("""
@@ -42,11 +47,15 @@ def add(con, m):
     for col,ddl in [("last_reinforced_at","TEXT"),("last_decay_at","TEXT"),("recall_count","INTEGER DEFAULT 0")]:
         if col not in cols: con.execute(f"ALTER TABLE memories ADD COLUMN {col} {ddl}")
     new_toks=set(bigrams(m["text"]).split())
+    new_neg=negations(m["text"])
     best=None
     for r in con.execute("SELECT id,text,importance FROM memories WHERE subject_id=? AND COALESCE(status,'active')='active'",(m["subject_id"],)):
         toks=set(bigrams(r["text"]).split())
         if not toks or not new_toks: continue
-        overlap=len(new_toks & toks)/max(1,min(len(new_toks),len(toks)))
+        if negations(r["text"])!=new_neg: continue
+        # Jaccard: dividing by the shorter side let any text that is mostly
+        # contained in another one (short or negated sentences) merge into it.
+        overlap=len(new_toks & toks)/len(new_toks | toks)
         if overlap>=0.6 and (best is None or overlap>best[0]): best=(overlap,r)
     now=datetime.now(timezone.utc).isoformat()
     if best:

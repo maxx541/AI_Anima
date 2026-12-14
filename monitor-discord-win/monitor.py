@@ -469,6 +469,16 @@ class Core:
                 continue  # dedup: never post the same id twice
             chan = str(it.get("channel", ""))
             text = it.get("text", "")
+            if it.get("react") and not text and not it.get("voice") and not it.get("files"):
+                ok, perm = self.send_reaction(chan, it)
+                if ok:
+                    sent.append(iid)
+                    self._after_sent(iid, chan)
+                elif perm:
+                    rejected.append({**it, "reason": perm}); self._drop_item(iid)
+                else:
+                    remaining.append(it)
+                continue
             if not chan or not (text or it.get("voice")):
                 rejected.append({**it, "reason": "missing channel/text"})
                 continue
@@ -516,6 +526,27 @@ class Core:
         if rejected:
             rj = read_json(self.p["reply_outbox.rejected.json"], [])
             write_json(self.p["reply_outbox.rejected.json"], rj + rejected)
+
+    def send_reaction(self, chan, it):
+        """Add one unicode-emoji reaction to a message. -> (ok, permanent_error_or_None)."""
+        emoji = str(it.get("react", "")).strip()
+        ref = str(it.get("reply_to", ""))
+        mid = ref.split(":", 1)[1] if ":" in ref else ""
+        # unicode emoji only: short, not plain ASCII letters/digits (blocks custom-emoji tricks and text)
+        if not emoji or len(emoji) > 8 or emoji.isascii() or not mid.isdigit():
+            return False, "bad reaction (needs a unicode emoji and reply_to=<channel>:<message id>)"
+        import urllib.parse
+        dc = getattr(self, "dc", None)
+        if dc is None:
+            return False, None
+        st, d = dc.request("PUT", "/channels/%s/messages/%s/reactions/%s/@me" % (
+            chan, mid, urllib.parse.quote(emoji)))
+        if st in (200, 204):
+            time.sleep(0.4)
+            return True, None
+        if st in (400, 403, 404):
+            return False, "HTTP %d: %s" % (st, str(d.get("message", ""))[:80])
+        return False, None  # transient: retry
 
     def _drop_item(self, iid):
         for qname in ("reply_queue.json", "reply_queue_guest.json"):
@@ -743,6 +774,7 @@ async def gateway_loop(core, dc, token, state_dir):
 
 
 async def outbox_loop(core, dc):
+    core.dc = dc
     while True:
         try:
             await asyncio.to_thread(core.process_outbox, dc.send)

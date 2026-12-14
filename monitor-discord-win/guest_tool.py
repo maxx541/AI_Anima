@@ -135,6 +135,27 @@ def main():
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import chatlog
         chatlog.main(a)
+    elif cmd == "react" and len(a) >= 3:
+        # react <item_id> <emoji>            (a normal item: reacts to that message)
+        # react <digest_id> --to <msg_id> <emoji>
+        item = find(a[1])
+        to_mid, emoji = None, a[2]
+        if a[2] == "--to" and len(a) >= 5 and a[3].isdigit():
+            to_mid, emoji = a[3], a[4]
+        mid = to_mid if item.get("kind") == "digest" else item.get("message_id")
+        if not mid or not str(mid).isdigit():
+            die("digest items need: react <digest_id> --to <message id> <emoji>")
+        if len(emoji) > 8 or emoji.isascii():
+            die("use one unicode emoji")
+        entry = {"id": "react:%s:%s" % (a[1], mid), "reply_to": "%s:%s" % (item["channel"], mid),
+                 "channel": str(item["channel"]), "text": "", "react": emoji}
+        with file_lock(OUTBOX):
+            box = read_json(OUTBOX, [])
+            if any(str(b.get("id")) == entry["id"] for b in box):
+                die("already reacted")
+            box.append(entry)
+            write_json(OUTBOX, box)
+        print("queued reaction", emoji, "on", mid)
     elif cmd == "skip" and len(a) == 2:
         find(a[1])
         with file_lock(GQ):

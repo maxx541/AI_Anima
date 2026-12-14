@@ -23,3 +23,7 @@ Token 放 repo 外的檔案（`token_file`），絕不進 repo/聊天。
   所以 `text` 會先發一則，語音另發一則。需要 ffmpeg 在 PATH
   或 config 的 `ffmpeg` 指定路徑。
 - 不負責語音合成：音檔由別處產生。
+
+## 表情反應（react）
+outbox 項目可帶 `"react": "👍"`（一個 unicode 表情，`text` 留空），`reply_to` 為 `<channel>:<message id>`，monitor 會對該訊息加反應。
+非 unicode（純 ASCII 文字）、找不到訊息 id 會被退回 `reply_outbox.rejected.json`。bot 需要「新增反應」與「讀取訊息歷史」權限。

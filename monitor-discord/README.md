@@ -6,10 +6,15 @@ Discord bot、自己的 token、自己的人格與記憶。
 
 ## 用哪套 monitor
 
-用 **muse-discord** 的 monitor（gateway websocket 即時收訊 →
-`reply_queue.json` → worker 擬回覆 → `reply_outbox.json` → 發送，
-附 watchdog 保活、dedup、防回覆迴圈、mention ledger）。
-這是 ATRI 現在實際在跑的同一套，已驗證。
+用 [**muse-discord**](https://github.com/cszach/muse-discord) 的
+monitor（gateway websocket 即時收訊 → `reply_queue.json` → worker
+擬回覆 → `reply_outbox.json` → 發送，附 watchdog 保活、dedup、
+防回覆迴圈、mention ledger）。這是 ATRI 現在實際在跑的同一套，
+已驗證。
+
+```bash
+git clone https://github.com/cszach/muse-discord.git
+```
 
 - 本 repo 不複製 muse-discord 的程式（它有自己的 repo/版本管理），
   只放設定範例與接法說明：每個 AI clone 一份 muse-discord，

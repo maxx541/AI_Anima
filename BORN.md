@@ -73,11 +73,15 @@ memory-store 路徑）填成你自己的。
 
 ## 第 3 步：Monitor 與 token 檔案
 
-入口用 **muse-discord** 的 monitor（gateway websocket 即時收訊 →
-queue/outbox → 發送，附 watchdog；ATRI 現在跑的就是這套）。
-每個 AI clone 一份自己的 muse-discord，換自己的 token/人格/頻道；
-本 repo 只放接法與設定範例（[`monitor-discord/`](monitor-discord/README.md)），
-不複製它的程式。
+入口用 [**muse-discord**](https://github.com/cszach/muse-discord) 的
+monitor（gateway websocket 即時收訊 → queue/outbox → 發送，附 watchdog；
+ATRI 現在跑的就是這套）。每個 AI clone 一份自己的 muse-discord，
+換自己的 token/人格/頻道；本 repo 只放接法與設定範例
+（[`monitor-discord/`](monitor-discord/README.md)），不複製它的程式。
+
+```bash
+git clone https://github.com/cszach/muse-discord.git
+```
 
 Token 放檔案（mode 600、目錄 700，放在 repo 外面）：
 

@@ -10,3 +10,8 @@ monitor.pid
 monitor.log*
 watchdog.lock
 __pycache__/
+memory-store/memories.db*
+memory-store/pending_corrections.json
+diary/fonts/
+diary/*.png
+diary/diary-*.txt

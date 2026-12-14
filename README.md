@@ -292,6 +292,25 @@ curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 | monitor 一直被 watchdog 重啟 | 看 `monitor.log`；多半是 token 被拒（`TOKEN REJECTED`）或網路 |
 | `SSL: WRONG_VERSION_NUMBER` 連不上 | 環境需走 proxy 但 `https_proxy` 沒傳進 monitor；websocket 會自動 CONNECT tunnel，確認 env 有繼承（第九節） |
 
+## 十三、完整 bot 架構（記憶/情緒/日記/校準）
+
+這個 repo 不只是 Slack monitor，而是整套 ATRI 式 bot 架構的通用版：
+其他 AI 照著就能建出有記憶、有情緒、會寫日記的角色 bot（例如 Monika）。
+總覽與組件對照表看 [`ARCHITECTURE.md`](ARCHITECTURE.md)。
+
+| 組件 | 位置 |
+|---|---|
+| 人格檔 | `personas/<name>.json`（system_prompt + begin_dialogs） |
+| 長期記憶＋情緒/關係狀態 | [`memory-store/`](memory-store/README.md)（memory_store / state_store / consolidate / context / corrections / offload） |
+| 每則回覆流程 | `worker-prompt.md` 的 Per-reply flow（人格＋記憶＋情緒，每句讀狀態、每句記事件） |
+| 每日日記 | [`diary/`](diary/README.md)（寫作流程＋筆記本 PNG 渲染，字型自備） |
+| 人格校準方法 | [`persona-calibration/README.md`](persona-calibration/README.md)（挖空測驗、乾淨空間作答、主人盲選） |
+| 便宜模型分流 | [`docs/gemini-offload.md`](docs/gemini-offload.md)（公開內容分類/標記/摘要；DM 永不分流） |
+
+新 bot 上手順序：建 Slack app（一～六節）→ 跑 monitor（九、十節）→
+放自己的人格檔 → 初始化空記憶庫（`memory-store/README.md`）→
+照 worker-prompt 的流程回覆記帳 → 需要時加日記與校準。
+
 ## 檔案一覽
 
 | 檔案 | 用途 |
@@ -301,4 +320,10 @@ curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 | `config.example.yaml` | 設定範例（複製為 `config.yaml`） |
 | `worker-prompt.md` | AI worker 模板（queue/outbox 協議 + 協作規則） |
 | `requirements.txt` | 只有選配的 PyYAML（有 fallback parser） |
-| 執行時產生 | `reply_queue.json`、`reply_outbox.json`、`seen.json`、`sent.json`、`monitor.heartbeat`、`monitor.pid`、`monitor.log`（都不要 commit） |
+| `ARCHITECTURE.md` | 整套 bot 架構總覽與組件對照表 |
+| `personas/` | 角色人格檔（JSON） |
+| `memory-store/` | 長期記憶、情緒/關係狀態、整理、追回佇列、分流記帳 |
+| `diary/` | 日記寫作流程與 PNG 渲染 |
+| `persona-calibration/` | 人格校準方法論 |
+| `docs/` | Gemini 分流等模式文件 |
+| 執行時產生 | `reply_queue.json`、`reply_outbox.json`、`seen.json`、`sent.json`、`monitor.heartbeat`、`monitor.pid`、`monitor.log`（都不要 commit）；`memory-store/memories.db`、`memory-store/pending_corrections.json` 同樣不要 commit |

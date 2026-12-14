@@ -538,19 +538,28 @@ class Monitor:
 
     # -- outbox ------------------------------------------------------------
     def process_outbox(self):
-        items = self.outbox.read()
+        # Snapshot under the lock, send without holding it (a send may take
+        # up to 30s), then reconcile under the lock against the CURRENT file:
+        # drop only the items handled here and keep anything the worker
+        # appended meanwhile. Never write the stale snapshot back.
+        with self.outbox.locked():
+            items = self.outbox.read()
         if not items:
             return
-        remaining = []
+        done = []      # snapshot items to drop (sent, duplicate, rejected)
+        retry = []     # (snapshot item, updated item) to keep for another try
         for item in items:
+            original = json.loads(json.dumps(item))
             item_id = str(item.get("id") or "")
             channel = item.get("channel", "")
             text = (item.get("text") or "")[: self.max_reply_chars]
             if item_id and item_id in self._sent_set:
                 log(f"outbox {item_id}: already sent, dropping duplicate")
+                done.append(original)
                 continue
             if not channel or not text:
                 self._reject(item, "missing channel or text")
+                done.append(original)
                 continue
             result = self.api.post_message(
                 channel, text, thread_ts=item.get("thread_ts"))
@@ -568,6 +577,7 @@ class Monitor:
                     lambda q: q.__setitem__(
                         slice(None),
                         [x for x in q if x.get("id") != queue_id]))
+                done.append(original)
             else:
                 attempts = int(item.get("attempts", 0)) + 1
                 item["attempts"] = attempts
@@ -579,10 +589,34 @@ class Monitor:
                                                 "not_in_channel",
                                                 "invalid_auth"):
                     self._reject(item, str(result.get("error")))
+                    done.append(original)
                 else:
-                    remaining.append(item)
-        if remaining != items:
-            self.outbox.write(remaining)
+                    retry.append((original, item))
+        self._reconcile_outbox(done, retry)
+
+    def _reconcile_outbox(self, done, retry):
+        def key(x):
+            return json.dumps(x, sort_keys=True, ensure_ascii=False)
+        drop = {}
+        for x in done:
+            drop[key(x)] = drop.get(key(x), 0) + 1
+        updates = {}
+        for old, new in retry:
+            updates.setdefault(key(old), []).append(new)
+
+        def merge(current):
+            kept = []
+            for x in current:
+                k = key(x)
+                if drop.get(k):
+                    drop[k] -= 1
+                elif updates.get(k):
+                    kept.append(updates[k].pop(0))
+                else:
+                    kept.append(x)  # appended by the worker meanwhile
+            current[:] = kept
+
+        self.outbox.update(merge)
 
     def _reject(self, item, reason):
         item = dict(item, rejected_reason=reason,

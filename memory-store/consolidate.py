@@ -19,7 +19,7 @@ DB = Path(os.environ.get("MEMORY_STORE_DB") or Path(__file__).with_name("memorie
 # Default: ../monitor-slack/reply_queue.json (the muse-slack monitor queue); set REPLY_QUEUE
 # to another path, or REPLY_QUEUE=none to disable the guard.
 _q = os.environ.get("REPLY_QUEUE")
-QUEUE = None if _q == "none" else Path(_q or Path(__file__).parent.parent / "monitor" / "reply_queue.json")
+QUEUE = None if _q == "none" else Path(_q or Path(__file__).parent.parent / "monitor-slack" / "reply_queue.json")
 HALF_LIFE_DAYS = 30.0
 ARCHIVE_BELOW = 0.05
 MILESTONE = 0.9
@@ -57,6 +57,9 @@ def main():
     ap.add_argument("--force", action="store_true", help="run even if the queue is non-empty")
     a = ap.parse_args()
     queue = QUEUE if a.queue is None else (None if a.queue == "none" else Path(a.queue))
+    if not a.force and queue and not queue.exists():
+        print(f"warning: reply queue {queue} not found; idle guard disabled "
+              "(set REPLY_QUEUE or --queue, or 'none' to silence)", file=sys.stderr)
     if not a.force and queue and queue.exists():
         try:
             q = json.loads(queue.read_text() or "[]")

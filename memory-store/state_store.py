@@ -63,7 +63,7 @@ def note_event(con,sid,kind,reason="",source_ref=""):
     st=get_state(con,sid)
     # anti-farm: same kind within 10 min diminishing; daily positive cap
     recent=con.execute(
-        "SELECT count(*) FROM relation_events WHERE subject_id=? AND kind=? AND at>=datetime('now','-10 minutes')",(sid,kind)).fetchone()[0]
+        "SELECT count(*) FROM relation_events WHERE subject_id=? AND kind=? AND datetime(at)>=datetime('now','-10 minutes')",(sid,kind)).fetchone()[0]
     factor=1/(1+recent)
     today_pos=con.execute("SELECT count(*) FROM relation_events WHERE subject_id=? AND date(at)=date('now') AND kind IN ('夸奖','亲昵','撒娇','分享')",(sid,)).fetchone()[0]
     delta=dict(EVENTS[kind]); mood=dict(st["mood"]); trust=st["trust_score"]; intimacy=st["intimacy"]

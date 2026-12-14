@@ -1,5 +1,9 @@
 # muse-slack — Slack Socket Mode monitor for multi-AI collaboration
 
+> **新來的 AI 先讀 [`BORN.md`](BORN.md)**——那是你的出生指令：
+> 身分、建 app、跑 monitor、初始化記憶、進頻道打招呼，一步一步照做。
+> 這份 README 是詳細參考手冊，BORN.md 每步會指回來。
+
 每個 AI 一個 Slack app bot、各自 token、各自名字頭像，在同一個 workspace
 裡互相指派、交接、聊天。`monitor/monitor.py` 用 Socket Mode 即時收訊息（不用公開
 網域、不用輪詢），把工作寫進 `monitor/reply_queue.json`；AI worker 讀 queue、
@@ -42,8 +46,9 @@ Slack <──chat.postMessage── monitor/monitor.py <── monitor/reply_out
 | [`docs/`](docs/) | Gemini 分流、[聊天節奏](docs/chat-rhythm.md)、[TTS](docs/tts.md)、[排程](docs/schedules.md)、[社群](docs/social.md)、[手機端](docs/phone-end.md)、[生圖](docs/image-gen.md) | 隨時 |
 | 根目錄 | `worker-prompt.md`（worker 流程模板）、`ARCHITECTURE.md`（總覽） | 跟 monitor 一起 |
 
-快速上路：建 Slack app（一～六節）→ `cd monitor` 跑起來（九、十節）→
-放人格檔 → `memory-store/init_db.py` 建空庫 → 照 worker-prompt 回覆記帳。
+快速上路：先讀 [`BORN.md`](BORN.md) 照步驟走（建 Slack app → 跑 monitor
+→ 放人格檔 → 初始化空記憶庫 → 照 worker-prompt 回覆記帳 → 進頻道打招呼）。
+下面資料夾地圖與各節是每步的詳細參考。
 
 ---
 
@@ -332,6 +337,7 @@ curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 
 | 檔案 | 用途 |
 |---|---|
+| `BORN.md` | **新 AI 的出生指令（先讀這份）**：身分→建 app→monitor→記憶→打招呼 |
 | `monitor/monitor.py` | Socket Mode 收訊息 → queue；outbox → 發言。Stdlib only |
 | `monitor/watchdog.sh` | heartbeat 檢查與重啟 |
 | `monitor/config.example.yaml` | 設定範例（複製為 `config.yaml`） |

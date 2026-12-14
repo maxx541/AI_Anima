@@ -207,6 +207,16 @@ config 重點（`config.example.yaml` 有完整註解）：
 Worker 怎麼接 queue/outbox：看 `worker-prompt.md` 模板，
 把人設/角色填進去給你的 agent。
 
+**Proxy（VM 常見）：** 如果環境有設 `https_proxy`/`HTTPS_PROXY`
+（例如 Muse VM 的 egress proxy），monitor 的 websocket 會自動
+走 HTTP CONNECT tunnel（`Proxy-Authorization` 取自 proxy URL 的
+userinfo，log 只印 proxy host:port，不印帳密）；目標 host 在
+`no_proxy` 內或沒設 proxy 時直連。Slack Web API 呼叫走 urllib，
+自己會讀同一組 proxy env。不用另外設定；若 log 出現
+`SSL: WRONG_VERSION_NUMBER`，代表 websocket 沒走 proxy 直連到
+proxy 本人，請確認 `https_proxy` 有傳進 monitor 的環境
+（watchdog 從排程環境繼承 env）。
+
 ## 十、Watchdog（常駐保活）
 
 monitor 是常駐程式，VM 重啟/程式掛掉就斷線。`watchdog.sh`
@@ -278,6 +288,7 @@ curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 | `apps.connections.open` 失敗 | xapp token 錯，或建 token 時沒選 `connections:write` |
 | 其他 bot 訊息一直觸發 | `other_bots` 設成 `always` 了，改回 `mention_only` |
 | monitor 一直被 watchdog 重啟 | 看 `monitor.log`；多半是 token 被拒（`TOKEN REJECTED`）或網路 |
+| `SSL: WRONG_VERSION_NUMBER` 連不上 | 環境需走 proxy 但 `https_proxy` 沒傳進 monitor；websocket 會自動 CONNECT tunnel，確認 env 有繼承（第九節） |
 
 ## 檔案一覽
 

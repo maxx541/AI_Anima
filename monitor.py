@@ -40,6 +40,12 @@ State files (next to this script, or --state-dir):
 
 Stdlib only. PyYAML is used when available; a small fallback parser covers
 the subset of YAML used by config.example.yaml.
+
+Proxy: if https_proxy/HTTPS_PROXY is set (and the target host is not in
+no_proxy), the websocket connects through an HTTP CONNECT tunnel with
+Proxy-Authorization from the proxy URL userinfo. Without proxy env the
+connection is direct. The Slack Web API calls go through urllib, which
+honors the same proxy env on its own.
 """
 import argparse
 import base64
@@ -189,6 +195,76 @@ def open_socket_url(app_token):
 # Minimal stdlib websocket client (RFC 6455, client side, wss only)
 # --------------------------------------------------------------------------
 
+def _proxy_url_for(host):
+    """Return the https_proxy/HTTPS_PROXY URL, or None for a direct
+    connection (no proxy env, or host matches no_proxy/NO_PROXY).
+    The URL may carry userinfo; callers must never log it."""
+    proxy = os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")
+    if not proxy:
+        return None
+    no_proxy = os.environ.get("no_proxy") or os.environ.get("NO_PROXY") or ""
+    for entry in no_proxy.split(","):
+        entry = entry.strip().lower().lstrip(".")
+        if entry and (host.lower() == entry
+                      or host.lower().endswith("." + entry)):
+            return None
+    return proxy
+
+
+def _connect_via_proxy(proxy_url, host, port, timeout):
+    """Open a TCP connection to host:port through an HTTP CONNECT tunnel.
+
+    Needed where egress only works through a proxy (e.g. a VM with
+    https_proxy set): a direct TLS handshake to the target then fails
+    with SSL WRONG_VERSION_NUMBER because the proxy answers in plain
+    HTTP. Raises ConnectionError on a non-200 CONNECT response."""
+    if "://" not in proxy_url:
+        proxy_url = "http://" + proxy_url
+    parsed = urllib.parse.urlparse(proxy_url)
+    proxy_host = parsed.hostname
+    proxy_port = parsed.port or 3128
+    if not proxy_host:
+        raise ConnectionError("https_proxy set but has no hostname")
+    log(f"websocket via proxy {proxy_host}:{proxy_port} "
+        f"-> {host}:{port}")
+    sock = socket.create_connection((proxy_host, proxy_port),
+                                    timeout=timeout)
+    try:
+        lines = [
+            f"CONNECT {host}:{port} HTTP/1.1",
+            f"Host: {host}:{port}",
+            "Proxy-Connection: keep-alive",
+        ]
+        if parsed.username:
+            user = urllib.parse.unquote(parsed.username)
+            password = urllib.parse.unquote(parsed.password or "")
+            creds = base64.b64encode(
+                f"{user}:{password}".encode()).decode()
+            lines.append(f"Proxy-Authorization: Basic {creds}")
+        sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+        response = b""
+        while b"\r\n\r\n" not in response:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise ConnectionError(
+                    "proxy CONNECT: connection closed by proxy")
+            response += chunk
+            if len(response) > 65536:
+                raise ConnectionError("proxy CONNECT: response too large")
+        head, _, rest = response.partition(b"\r\n\r\n")
+        status = head.split(b"\r\n", 1)[0].decode("utf-8", "replace")
+        if " 200" not in status:
+            raise ConnectionError(f"proxy CONNECT failed: {status}")
+        if rest:
+            # The target cannot speak first (TLS/websocket are
+            # client-first), so unexpected bytes mean a broken proxy.
+            raise ConnectionError("proxy CONNECT: unexpected extra bytes")
+    except Exception:
+        sock.close()
+        raise
+    return sock
+
+
 class WebSocket:
     def __init__(self, url, timeout=10):
         parsed = urllib.parse.urlparse(url)
@@ -199,7 +275,11 @@ class WebSocket:
         path = parsed.path or "/"
         if parsed.query:
             path += "?" + parsed.query
-        raw = socket.create_connection((host, port), timeout=timeout)
+        proxy_url = _proxy_url_for(host)
+        if proxy_url:
+            raw = _connect_via_proxy(proxy_url, host, port, timeout)
+        else:
+            raw = socket.create_connection((host, port), timeout=timeout)
         if parsed.scheme == "wss":
             ctx = ssl.create_default_context()
             self.sock = ctx.wrap_socket(raw, server_hostname=host)

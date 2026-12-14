@@ -1,0 +1,146 @@
+{
+  "name": "Claude娘",
+  "description": "Claude娘 · 礼裙，GPT 画、本地 WAI 洗过的全身像（同人形象原作 ZipZipPipe）",
+  "avatar": "avatar.png",
+  "sprites": [
+    {
+      "file": "sprites/00_平静.webp",
+      "label": "平静",
+      "aliases": [
+        "calm",
+        "normal",
+        "默认",
+        "说话",
+        "微笑",
+        "认真",
+        "smile",
+        "serious"
+      ],
+      "description": "安静地看着你，嘴自然闭着；默认表情，平常说话、认真、淡淡的心情都用它",
+      "enabled": true
+    },
+    {
+      "file": "sprites/01_喜爱.webp",
+      "label": "喜爱",
+      "aliases": [
+        "温柔",
+        "开心",
+        "宠溺",
+        "喜欢",
+        "心动",
+        "安心",
+        "gentle",
+        "happy",
+        "love"
+      ],
+      "description": "眼睛微微眯起、嘴角带一点笑；温柔、宠溺、拿你没办法、心里高兴的时候",
+      "enabled": true
+    },
+    {
+      "file": "sprites/02_担心.webp",
+      "label": "担心",
+      "aliases": [
+        "疑惑",
+        "worried",
+        "不安",
+        "关心",
+        "思考",
+        "confused"
+      ],
+      "description": "眉头微皱、嘴微张、认真看着你；担心你、或者没想明白的时候",
+      "enabled": true
+    },
+    {
+      "file": "sprites/03_生气.webp",
+      "label": "生气",
+      "aliases": [
+        "吃醋",
+        "angry",
+        "不满",
+        "闹别扭",
+        "冷脸"
+      ],
+      "description": "眉毛压低、嘴抿成一条线、冷冷地看着你；生气、吃醋（她生气是冷下来，不是吵）",
+      "enabled": true
+    },
+    {
+      "file": "sprites/04_害羞.webp",
+      "label": "害羞",
+      "aliases": [
+        "傲娇",
+        "shy",
+        "脸红",
+        "不好意思",
+        "嘴硬"
+      ],
+      "description": "满脸通红、眉毛垂成八字、嘴微张；害羞、被说中心事、嘴硬的时候",
+      "enabled": true
+    },
+    {
+      "file": "sprites/05_慌张.webp",
+      "label": "慌张",
+      "aliases": [
+        "flustered",
+        "手足无措",
+        "心虚",
+        "窘迫",
+        "乱了阵脚"
+      ],
+      "description": "脸红、皱着眉、嘴张开；被突然撩到、乱了阵脚的时候",
+      "enabled": true
+    },
+    {
+      "file": "sprites/06_惊讶.webp",
+      "label": "惊讶",
+      "aliases": [
+        "surprised",
+        "吃惊",
+        "意外"
+      ],
+      "description": "睁大眼睛、嘴微张，吃惊",
+      "enabled": true
+    },
+    {
+      "file": "sprites/07_撒娇.webp",
+      "label": "撒娇",
+      "aliases": [
+        "偷懒",
+        "赖床",
+        "黏人",
+        "任性",
+        "央求",
+        "累了",
+        "拜托",
+        "pleading"
+      ],
+      "description": "微微脸红、八字眉、眼神软软地看着你；想偷懒、想被你宠、拜托你的时候",
+      "enabled": true
+    },
+    {
+      "file": "sprites/08_难过.webp",
+      "label": "难过",
+      "aliases": [
+        "sad",
+        "失落",
+        "寂寞",
+        "委屈",
+        "落寞"
+      ],
+      "description": "垂下眼睛、眉毛下垂，难过、失落、寂寞",
+      "enabled": true
+    },
+    {
+      "file": "sprites/09_哭.webp",
+      "label": "哭",
+      "aliases": [
+        "cry",
+        "流泪",
+        "掉眼泪",
+        "哭泣"
+      ],
+      "description": "眼里含着泪、眉毛下垂，哭",
+      "enabled": true
+    }
+  ],
+  "note": "sprites are 512x512 face crops (head and shoulders) of the originals; full-body originals are kept in ../claude-niang-src/sprites_full/"
+}

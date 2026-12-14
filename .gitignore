@@ -28,3 +28,7 @@ diary/*.png
 diary/diary-*.txt
 
 __pycache__/
+
+# Claude娘 personal folder (private)
+home/
+monitor-discord-win/monitor.log

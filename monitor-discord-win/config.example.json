@@ -1,0 +1,15 @@
+{
+  "token_file": "~/.config/muse-discord-claude-niang/bot_token",
+  "owners": [
+    "<owner_user_id>"
+  ],
+  "channels": [
+    "<work_channel_id>",
+    "<chat_channel_id>"
+  ],
+  "bot_exchange_limit": 3,
+  "respond_all_in_channels": false,
+  "allow_owner_dms": false,
+  "state_dir": "D:/AI/claude-niang/monitor-discord-win/state",
+  "split_by_owner": true
+}

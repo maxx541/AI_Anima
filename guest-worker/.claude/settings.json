@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Bash(python D:/AI/claude-niang/monitor-discord-win/guest_tool.py:*)"
+    ],
+    "deny": [
+      "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent",
+      "Bash(cat:*)", "Bash(type:*)", "Bash(curl:*)", "Bash(powershell:*)", "Bash(rm:*)", "Bash(del:*)",
+      "Read(//c/Users/**)", "Read(//d/AI/claude-niang/monitor-discord-win/**)", "Read(//d/AI/claude-niang/memory-store/**)"
+    ]
+  }
+}

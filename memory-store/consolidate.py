@@ -16,7 +16,7 @@ from pathlib import Path
 
 DB = Path(os.environ.get("MEMORY_STORE_DB") or Path(__file__).with_name("memories.db"))
 # Optional idle guard: skip while a reply queue file is non-empty.
-# Default: ../monitor/reply_queue.json (the muse-slack monitor queue); set REPLY_QUEUE
+# Default: ../monitor-slack/reply_queue.json (the muse-slack monitor queue); set REPLY_QUEUE
 # to another path, or REPLY_QUEUE=none to disable the guard.
 _q = os.environ.get("REPLY_QUEUE")
 QUEUE = None if _q == "none" else Path(_q or Path(__file__).parent.parent / "monitor" / "reply_queue.json")

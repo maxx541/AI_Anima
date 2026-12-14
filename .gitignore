@@ -1,19 +1,19 @@
 # secrets / local config
-monitor/config.yaml
+monitor-slack/config.yaml
 config.yaml
 .env
 *-token
 
 # monitor runtime state
-monitor/reply_queue.json*
-monitor/reply_outbox.json*
-monitor/reply_outbox.rejected.json*
-monitor/seen.json*
-monitor/sent.json*
-monitor/monitor.heartbeat
-monitor/monitor.pid
-monitor/monitor.log*
-monitor/watchdog.lock
+monitor-slack/reply_queue.json*
+monitor-slack/reply_outbox.json*
+monitor-slack/reply_outbox.rejected.json*
+monitor-slack/seen.json*
+monitor-slack/sent.json*
+monitor-slack/monitor.heartbeat
+monitor-slack/monitor.pid
+monitor-slack/monitor.log*
+monitor-slack/watchdog.lock
 reply_queue.json*
 reply_outbox.json*
 

@@ -37,7 +37,7 @@ python3 state_store.py state --subject slack:U000   # -> 新人預設值
 | `BOT_OWNER_SUBJECT` | 未設 | 主人的 subject_id；成長紀錄加倍、不受每日上限 |
 | `OPEN_CHANNELS` | 未設=不限 | corrections 允許排隊的頻道（逗號分隔） |
 | `CORRECTIONS_PATH` | 同目錄 `pending_corrections.json` | 追回佇列檔 |
-| `REPLY_QUEUE` | `../monitor/reply_queue.json` | consolidate 閒置檢查；`none` 停用 |
+| `REPLY_QUEUE` | `../monitor-slack/reply_queue.json` | consolidate 閒置檢查；`none` 停用 |
 
 subject_id 慣例：用平台穩定 ID，不要用暱稱（會改名）。例如
 `slack:<user_id>`、主人就用他的 ID、bot 自己用 `SELF`。

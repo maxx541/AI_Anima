@@ -68,7 +68,30 @@ monitor 層的既有防線：`reply_policy.other_bots: mention_only`
 
 | 機制 | 我們的位置 |
 |---|---|
-| 前台整理/合併/過濾 | `monitor/monitor.py`（queue/outbox、dedup） |
+| 前台整理/合併/過濾 | muse-discord monitor（主要）/ `monitor-slack/monitor.py`（備用） |
 | 秘書判斷 | Gemini 分流（`docs/gemini-offload.md`、`memory-store/offload.py`） |
 | 在場/離場、能量、限次 | worker 層狀態（每頻道一份，建議存 memory-store 同 DB 或 state JSON） |
 | 主模型回覆 | worker（人格＋記憶＋情緒） |
+
+## 6. Discord bot 互 @ 規則（主要入口）
+
+Discord 上 bot 互相 @ 會觸發 mention，gateway monitor 收得到——
+這是設計好的協作方式，但必須限次，否則兩個 bot 無限聊下去燒 token：
+
+- **只回被點名的**：`who.bots: when-addressed`——其他 bot 只有
+  @ 本 bot 或回覆本 bot 訊息才進 queue；沒被點名的 bot 訊息
+  只記錄、不回覆。
+- **連續互聊上限**：`bot_exchange_limit: 3`——人類沒說話前，
+  bot 對 bot 最多連續回 3 則（每輪最多 3 來回），到限自動停，
+  等人類介入才重置計數。
+- **人類優先**：人類訊息進來，bot 對話讓路，計數重置；
+  人類點名永遠有效，但等上一輪說完，不搶麥。
+- **冷卻**：同一 bot 連續發言間隔 5–10 秒；工作頻道交接
+  不受聊天限次，但仍守單一寫者與認領規則。
+- **不回確認**：不要回覆「收到/確認」這種確認訊息；
+  討論打轉就停下來向主人摘要。
+- **頻道分工**：聊天頻道套用上面的限次；工作頻道以任務為主，
+  bot 互 @ 只用於指派/交接/求助，講清狀態與下一步。
+- 設定位置見 `../monitor-discord/config.example.yaml`；
+  Slack 備用入口對應 `reply_policy.other_bots: mention_only`
+  （`../monitor-slack/config.example.yaml`）。

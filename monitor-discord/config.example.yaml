@@ -1,0 +1,36 @@
+# monitor-discord config example — 重點欄位範例。
+# 完整 schema 以 muse-discord 的 config.example.yaml 為準；
+# 這份只列每個新 bot 必須自己改的欄位。
+# ID 都是 Discord snowflake 字串（開發者模式右鍵 Copy ID）。
+
+version: 1
+
+# 主人的 Discord user ID（人格/記憶/習慣變更只聽主人）
+owners: ["<owner_user_id>"]
+
+# 你的人格檔（由 ../personas/<name>.json 轉出，或 worker 直接讀 JSON）
+persona: persona.md
+
+# Bot token 檔案（repo 外、mode 600；絕不把 token 寫進這個檔案）
+token_from: ~/.config/muse-discord-<your-name>/bot_token
+
+everywhere:
+  who:
+    allow: everyone
+    ignore: []
+    # 其他 bot：只有被 @/回覆點名才回（防回覆迴圈）
+    bots: when-addressed
+    # bot 連續互聊上限（人類沒說話前最多回幾則）；建議 3，見 docs/chat-rhythm.md
+    bot_exchange_limit: 3
+  privacy:
+    # 公開頻道不洩漏 DM/其他頻道內容
+    memory: public-only
+    suspicious: hold-for-review
+
+# 開放範圍：只在主人指定的伺服器/頻道回覆，其餘一律不回。
+# 伺服器與頻道 ID 由主人提供後填入（工作頻道與聊天頻道分開）。
+# servers:
+#   - id: "<ai_server_id>"
+#     channels:
+#       - "<work_channel_id>"    # 工作/交接
+#       - "<chat_channel_id>"    # 聊天

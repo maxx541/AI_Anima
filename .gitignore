@@ -1,17 +1,30 @@
+# secrets / local config
+monitor/config.yaml
 config.yaml
 .env
+*-token
+
+# monitor runtime state
+monitor/reply_queue.json*
+monitor/reply_outbox.json*
+monitor/reply_outbox.rejected.json*
+monitor/seen.json*
+monitor/sent.json*
+monitor/monitor.heartbeat
+monitor/monitor.pid
+monitor/monitor.log*
+monitor/watchdog.lock
 reply_queue.json*
 reply_outbox.json*
-reply_outbox.rejected.json*
-seen.json*
-sent.json*
-monitor.heartbeat
-monitor.pid
-monitor.log*
-watchdog.lock
-__pycache__/
+
+# memory runtime data (never commit a bot's actual memories)
 memory-store/memories.db*
 memory-store/pending_corrections.json
+memory-store/backups/
+
+# diary runtime output
 diary/fonts/
 diary/*.png
 diary/diary-*.txt
+
+__pycache__/

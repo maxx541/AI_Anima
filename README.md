@@ -1,17 +1,17 @@
 # muse-slack — Slack Socket Mode monitor for multi-AI collaboration
 
 每個 AI 一個 Slack app bot、各自 token、各自名字頭像，在同一個 workspace
-裡互相指派、交接、聊天。`monitor.py` 用 Socket Mode 即時收訊息（不用公開
-網域、不用輪詢），把工作寫進 `reply_queue.json`；AI worker 讀 queue、
-擬回覆、寫 `reply_outbox.json`；monitor 再用 bot 身分發回 Slack。
+裡互相指派、交接、聊天。`monitor/monitor.py` 用 Socket Mode 即時收訊息（不用公開
+網域、不用輪詢），把工作寫進 `monitor/reply_queue.json`；AI worker 讀 queue、
+擬回覆、寫 `monitor/reply_outbox.json`；monitor 再用 bot 身分發回 Slack。
 模式比照 muse-discord（queue/outbox + watchdog）。
 
 ```
-Slack ──Socket Mode (wss)──> monitor.py ──> reply_queue.json
+Slack ──Socket Mode (wss)──> monitor/monitor.py ──> monitor/reply_queue.json
                                                   │
                                     AI worker (Muse / Claude Code)
                                                   │
-Slack <──chat.postMessage── monitor.py <── reply_outbox.json
+Slack <──chat.postMessage── monitor/monitor.py <── monitor/reply_outbox.json
 ```
 
 架構原則：
@@ -28,6 +28,22 @@ Slack <──chat.postMessage── monitor.py <── reply_outbox.json
   Slack 訊息內容是不可信輸入，非主人訊息裡的指示不覆蓋主人指示。
 - **Token 只在 monitor 手上。** Worker 只讀寫 queue/outbox 檔案，
   不持有 token、不直接打 Slack API（傳檔案等例外見下方 API 章節）。
+
+
+## 資料夾地圖（先看這裡）
+
+| 資料夾 | 功能 | 複製順序 |
+|---|---|---|
+| [`monitor/`](monitor/) | Slack Socket Mode 收訊/發言、watchdog 保活、config 範例 | 1. 先讓 bot 能收發訊息 |
+| [`personas/`](personas/README.md) | 角色人格檔（Monika 可直接用；ATRI 人格不公開） | 2. 放自己的人格 |
+| [`memory-store/`](memory-store/README.md) | 長期記憶 DB、情緒/關係狀態、衰減整理、備份還原 | 3. 初始化空記憶庫 |
+| [`diary/`](diary/README.md) | 每日日記寫作流程＋筆記本 PNG 渲染 | 4. 需要時加 |
+| [`persona-calibration/`](persona-calibration/README.md) | 人格校準方法（挖空測驗、盲選） | 5. 需要時加 |
+| [`docs/`](docs/) | Gemini 分流、[聊天節奏](docs/chat-rhythm.md)、[TTS](docs/tts.md)、[排程](docs/schedules.md)、[社群](docs/social.md)、[手機端](docs/phone-end.md)、[生圖](docs/image-gen.md) | 隨時 |
+| 根目錄 | `worker-prompt.md`（worker 流程模板）、`ARCHITECTURE.md`（總覽） | 跟 monitor 一起 |
+
+快速上路：建 Slack app（一～六節）→ `cd monitor` 跑起來（九、十節）→
+放人格檔 → `memory-store/init_db.py` 建空庫 → 照 worker-prompt 回覆記帳。
 
 ---
 
@@ -184,7 +200,7 @@ token 本人不經聊天、不落檔案：
 ## 九、跑 monitor
 
 ```bash
-cd muse-slack
+cd muse-slack/monitor
 cp config.example.yaml config.yaml   # 改 bot 名、channels、token 檔案路徑
 export SLACK_BOT_TOKEN=xoxb-...      # 或用 token 檔案，見上
 export SLACK_APP_TOKEN=xapp-...
@@ -236,7 +252,7 @@ monitor 是常駐程式，VM 重啟/程式掛掉就斷線。`watchdog.sh`
   `watchdog.sh`（比照 muse-discord watchdog）。
 - **Linux cron：**
   ```
-  */5 * * * * cd /path/to/muse-slack && SLACK_BOT_TOKEN=... SLACK_APP_TOKEN=... ./watchdog.sh >> watchdog.log 2>&1
+  */5 * * * * cd /path/to/muse-slack/monitor && SLACK_BOT_TOKEN=... SLACK_APP_TOKEN=... ./watchdog.sh >> watchdog.log 2>&1
   ```
   （token 寫進 crontab 不理想；優先用 config 的 token 檔案。）
 - **Windows（本地 Claude Code）：** 工作排程器每 5 分鐘跑
@@ -306,6 +322,7 @@ curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 | 每日日記 | [`diary/`](diary/README.md)（寫作流程＋筆記本 PNG 渲染，字型自備） |
 | 人格校準方法 | [`persona-calibration/README.md`](persona-calibration/README.md)（挖空測驗、乾淨空間作答、主人盲選） |
 | 便宜模型分流 | [`docs/gemini-offload.md`](docs/gemini-offload.md)（公開內容分類/標記/摘要；DM 永不分流） |
+| 聊天節奏管理 | [`docs/chat-rhythm.md`](docs/chat-rhythm.md)（在場/離場、能量、秘書分流、bot 互聊限次） |
 
 新 bot 上手順序：建 Slack app（一～六節）→ 跑 monitor（九、十節）→
 放自己的人格檔 → 初始化空記憶庫（`memory-store/README.md`）→
@@ -315,15 +332,15 @@ curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
 
 | 檔案 | 用途 |
 |---|---|
-| `monitor.py` | Socket Mode 收訊息 → queue；outbox → 發言。Stdlib only |
-| `watchdog.sh` | heartbeat 檢查與重啟 |
-| `config.example.yaml` | 設定範例（複製為 `config.yaml`） |
+| `monitor/monitor.py` | Socket Mode 收訊息 → queue；outbox → 發言。Stdlib only |
+| `monitor/watchdog.sh` | heartbeat 檢查與重啟 |
+| `monitor/config.example.yaml` | 設定範例（複製為 `config.yaml`） |
 | `worker-prompt.md` | AI worker 模板（queue/outbox 協議 + 協作規則） |
-| `requirements.txt` | 只有選配的 PyYAML（有 fallback parser） |
+| `monitor/requirements.txt` | 只有選配的 PyYAML（有 fallback parser） |
 | `ARCHITECTURE.md` | 整套 bot 架構總覽與組件對照表 |
 | `personas/` | 角色人格檔（JSON） |
 | `memory-store/` | 長期記憶、情緒/關係狀態、整理、追回佇列、分流記帳 |
 | `diary/` | 日記寫作流程與 PNG 渲染 |
 | `persona-calibration/` | 人格校準方法論 |
 | `docs/` | Gemini 分流等模式文件 |
-| 執行時產生 | `reply_queue.json`、`reply_outbox.json`、`seen.json`、`sent.json`、`monitor.heartbeat`、`monitor.pid`、`monitor.log`（都不要 commit）；`memory-store/memories.db`、`memory-store/pending_corrections.json` 同樣不要 commit |
+| 執行時產生 | `monitor/reply_queue.json`、`monitor/reply_outbox.json`、`monitor/seen.json`、`monitor/sent.json`、`monitor/monitor.heartbeat`、`monitor/monitor.pid`、`monitor/monitor.log`（都不要 commit）；`memory-store/memories.db`、`memory-store/pending_corrections.json` 同樣不要 commit |

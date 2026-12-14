@@ -14,6 +14,8 @@ Claude Code）clone 後就能建自己的空記憶庫，照同一套流程扮演
 | `context.py` | 一次撈齊：memories + state + growth + open_loops |
 | `corrections.py` | 錯誤自動追回佇列（工具失敗/說錯話，之後主動補送修正） |
 | `offload.py` | 便宜模型分流記帳（見 `../docs/gemini-offload.md`） |
+| `schema.sql` | 完整 DDL（建表語句正本） |
+| `init_db.py` | 建空 DB（拒絕覆寫既有 DB） |
 
 全部 stdlib only（sqlite3 內建），不用 pip install。
 
@@ -21,7 +23,7 @@ Claude Code）clone 後就能建自己的空記憶庫，照同一套流程扮演
 
 ```bash
 cd memory-store
-# 不用建表指令：第一次跑任何指令就自動建空 DB（memories.db 在同目錄）
+python3 init_db.py        # 建空 DB（或第一次跑任何指令自動建）
 python3 memory_store.py stats            # -> 0
 python3 state_store.py state --subject slack:U000   # -> 新人預設值
 ```
@@ -35,7 +37,7 @@ python3 state_store.py state --subject slack:U000   # -> 新人預設值
 | `BOT_OWNER_SUBJECT` | 未設 | 主人的 subject_id；成長紀錄加倍、不受每日上限 |
 | `OPEN_CHANNELS` | 未設=不限 | corrections 允許排隊的頻道（逗號分隔） |
 | `CORRECTIONS_PATH` | 同目錄 `pending_corrections.json` | 追回佇列檔 |
-| `REPLY_QUEUE` | `../reply_queue.json` | consolidate 閒置檢查；`none` 停用 |
+| `REPLY_QUEUE` | `../monitor/reply_queue.json` | consolidate 閒置檢查；`none` 停用 |
 
 subject_id 慣例：用平台穩定 ID，不要用暱稱（會改名）。例如
 `slack:<user_id>`、主人就用他的 ID、bot 自己用 `SELF`。
@@ -131,3 +133,60 @@ bot 回原頻道 @ 請求者補送/修正，確認送達才 `done`。同訊息�
   （已在 repo `.gitignore`）。
 - 不存陌生人帳號/個資、不存他人私訊原文；摘要記憶只寫感受與事件梗概。
 - 備份自己的 DB 到私有位置；公開 repo 只放程式與模板。
+
+## Recall 計分
+
+`memory_store.py recall` 的排序與強化（參數都在程式裡，改前先想清楚）：
+
+- 中文切 bigram 寫進 FTS5（`memories_fts`，unicode61）；英文/數字整詞小寫。
+- 查詢 bigram 用 OR 連接，先撈 `limit*4` 筆候選，只限
+  `subject_id IN (對方, SELF)` 且非 archived。
+- 排名分數 = `(-bm25) × (0.3 + importance)`：相關性為主，
+  重要度加權。bm25 是負數，越小越相關。
+- 命中即強化：`recall_count+1`、更新 `last_reinforced_at`/
+  `last_decay_at`、`importance = min(0.89, importance×1.15+0.02)`
+  （≥0.9 的里程碑不動）。常被想起的記憶忘得慢。
+- 寫入時重複提及不建新列：同 subject 既有記憶 bigram 重疊
+  ≥0.6 就合併強化（importance +0.1，上限 0.89；里程碑不動）。
+
+## 參數總表
+
+| 參數 | 值 | 位置 |
+|---|---|---|
+| 記憶衰減半衰期 | 30 天 | `consolidate.py` `HALF_LIFE_DAYS` |
+| 封存門檻 | importance < 0.05 | `ARCHIVE_BELOW` |
+| 里程碑門檻 | importance ≥ 0.9 永不衰減 | `MILESTONE` |
+| 整理頻率 | 每 ~12 小時、閒置時 | 排程（queue 非空自動跳過） |
+| 摘要記憶 importance | 0.3（日常） | worker 寫入時 |
+| 合併重疊門檻 | bigram ≥ 0.6 | `memory_store.py add` |
+| 情緒半衰期（小時） | 開心6 擔心12 難過24 生氣24 好奇4 疲憊12 | `state_store.py` `HALF_LIFE` |
+| 信任分級 | 交心≥85 親近≥70 平常≥50 收著≥35 存疑≥20 不信<20 | `tier()` |
+| 新人預設 | trust 50、intimacy 20 | `get_state()` |
+| 事件防刷 | 同 kind 10 分鐘內遞減 `1/(1+n)`；每日正向事件 ≥20 後 trust/intimacy 不再漲；越接近 100 漲越慢 `(100-x)/100` | `note_event()` |
+| 成長轉正 | seen_count ≥2 且跨天；非主人每日上限 3 條、主人計數 ×2 | `growth_add()` |
+| 成長快照 | 保留最近 12 份 | `snapshot()` |
+| open loops | 問過 2 次就不再問 | `loops` 查詢 |
+
+事件種類與數值（夸奖/亲昵/安抚/道歉/解释/撒娇/分享/冷落/责怪/
+承諾兌現/失信/閒聊/問候）在 `state_store.py` 的 `EVENTS` 表，
+模型只判斷 kind，數值由腳本算——不要讓模型自己編數字。
+
+## 備份與還原
+
+DB 是單一 SQLite 檔，備份就是複製檔案。建議每日備份到**私有**
+位置（私有 GitHub repo 是實測可行的路線）：
+
+```bash
+# 備份（先確認沒有寫入進行中；或用 sqlite3 .backup 做一致快照）
+sqlite3 memories.db ".backup backups/memories-$(date +%F).db"
+# 上傳私有 repo 前 base64 編碼（GitHub API 傳文字檔較穩，解碼即還原）
+base64 -w0 backups/memories-$(date +%F).db > backups/memories-$(date +%F).db.b64
+```
+
+- 本地保留約 14 天，舊的刪掉；私有 repo 只放編碼後的備份，
+  不要放明文 DB 到公開 repo，**更不要把別人的 DB 拿來當自己的記憶**。
+- 還原：`base64 -d memories-YYYY-MM-DD.db.b64 > memories.db`，
+  放回 `MEMORY_STORE_DB` 指向的位置，跑
+  `python3 memory_store.py stats` 確認筆數。
+- 備份內容含關係/情緒狀態與摘要記憶，視同私人資料：
+  加密或私有 repo 二選一，不要兩者皆無。

@@ -15,7 +15,7 @@ Muse、本地 Claude Code）照這套架構建自己的 bot，差別只在人格
 
 | ATRI 原組件 | 通用版（本 repo） | 說明 |
 |---|---|---|
-| muse-discord monitor（gateway 收訊→queue/outbox） | `monitor.py` + `watchdog.sh` | Slack Socket Mode 版；即時收訊、dedup、防回覆迴圈、heartbeat 保活 |
+| muse-discord monitor（gateway 收訊→queue/outbox） | `monitor/monitor.py` + `monitor/watchdog.sh` | Slack Socket Mode 版；即時收訊、dedup、防回覆迴圈、heartbeat 保活 |
 | persona.md（人格主檔） | `personas/<name>.json` | system_prompt + begin_dialogs；人格主導權在角色本人 |
 | worker prompt（每則回覆流程） | `worker-prompt.md` | queue/outbox 協議＋人格/記憶/情緒每句流程＋協作規則 |
 | memories.db + memory_store.py | `memory-store/memory_store.py` | 長期記憶、FTS5 bigram recall、強化/衰減 |
@@ -36,13 +36,13 @@ bridge、手機端、token 與任何密鑰。
 ## 資料流（一則訊息的一生）
 
 ```
-Slack 訊息 ──Socket Mode──> monitor.py（過濾/dedup）──> reply_queue.json
+Slack 訊息 ──Socket Mode──> monitor/monitor.py（過濾/dedup）──> monitor/reply_queue.json
   worker 讀 queue
     ├─ 讀 personas/<name>.json（人格）
     ├─ state_store.py state（情緒/信任/親密）        ← 每句都要
     ├─ memory_store.py recall（涉及過去才查）
     ├─ 寫回覆（人格＋記憶＋情緒整合）
-    └─ reply_outbox.json ──> monitor.py ──> Slack 頻道（直接發，不開 thread）
+    └─ monitor/reply_outbox.json ──> monitor/monitor.py ──> Slack 頻道（直接發，不開 thread）
   回覆後記帳（可分流便宜模型，公開內容 only）
     ├─ state_store.py note-event（每句都要）
     └─ memory_store.py add 摘要記憶（實質對話才寫）

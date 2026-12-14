@@ -1,0 +1,4 @@
+# muse-slack monitor is stdlib-only (websocket client included).
+# PyYAML is optional: monitor.py falls back to a small built-in parser
+# for the config subset in config.example.yaml.
+PyYAML>=6.0

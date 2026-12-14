@@ -21,9 +21,58 @@
 ## 4. Discord 原生語音訊息
 - 做法見 [`bridge-plugin.md`](bridge-plugin.md) 第 5 節（單一 `.ogg`、`flags=8192`、附件帶 `duration_secs` 與波形）。
 - 橋端 `make_voice_message` 曾做過一版，主人要求撤掉；需先確認 monitor 支援 `voice` 欄位再評估。
+- 更新（2026-12-14）：`monitor-discord-win` 的 outbox 已支援 `voice` 欄位（monitor 自己用 ffmpeg 轉成 ogg/opus＋波形）。只離線測過轉檔，**沒有實際發到 Discord 看過播放條**。
 
 ## 5. 聊天節奏程式化
 - [`chat-rhythm.md`](chat-rhythm.md) 的在場/離場、能量、秘書分流、bot 互聊限次目前只是規格，無程式。
+- 更新（2026-12-14）：`monitor-discord-win` 已有部分：同頻道 5 秒送出間隔、bot 互聊限 3 次、沒被 @ 時 5 分鐘內最多主動回一次、沒被 @ 的陌生人聊天累積 10 則才包成摘要交給受限的 guest 側。在場/離場、能量仍未做。
 
 ## 6. 其他待辦
 - AstrBot 開機自啟（電腦重開橋就消失）、Expo token 到 expo.dev 撤銷、Cubism Core 授權確認、Funnel 請求大小上限實測。
+
+---
+
+以下是 2026-12-14 在 Windows 本機版（`monitor-discord-win`、Claude娘）討論出來的點子，尚未實作。
+
+## 7. AstrBot 鉤子橋（Claude 自己回覆，AstrBot 當前後處理）
+- **問題**：AstrBot 有很多強大插件，但 `favour_ultra`、`livingmemory`、`self_learning`、`private_companion` 這類是靠攔截 AstrBot 自己的那一次 LLM 呼叫運作；我們的流程沒有這一次呼叫，鉤子不會觸發。
+- **想法**：寫一個橋插件放在 AstrBot，`/pre` 造假事件、觸發各插件的「LLM 請求前」鉤子並回傳注入內容；Claude 在我們這邊回覆；`/post` 觸發「LLM 回應後」鉤子讓插件更新狀態。已確認 AstrBot 原始碼有鉤子登記表（`OnLLMRequestEvent`、`OnLLMResponseEvent`、`OnDecoratingResultEvent`）。插件背景用的 LLM 由主人提供。
+- **護欄**：不把 AstrBot 當 Claude 的模型供應商（官方文件不允許第三方以 Free/Pro/Max 憑證代人轉送請求；OpenAI 相容轉接器是被點名的模式，不做）。
+- **風險**：假事件可能缺欄位；各插件注入的人格與規則會跟短人格打架（盲測顯示規則越多越不像她）；記憶與好感度會有兩套。
+- **狀態**：先讓 Muse 試現成的工具橋，結果出來再決定。最小驗證：只接 `favour_ultra`，只印出注入內容，不接進回覆。
+
+## 8. 把 AstrBot 的 `@llm_tool` 自動登記成橋工具
+- **想法**：名稱、說明、參數型別位置固定，規律最整齊；跟 7 共用「假事件」機制。通用的「自動改寫插件」工具**不建議**（等於重寫 AstrBot，且要追版本；AGPL 衍生義務）。
+- **狀態**：等 7 的驗證。
+
+## 9. 每天一次的生活日程／日記
+- **想法**：每天一次小呼叫生成，存 `home/life/今天.md`；回覆前讀一兩句。寫成幾句有感覺的話，不寫清單（盲測發現清單會讓她背誦、演過頭）。倉庫的 `diary/`、[`schedules.md`](schedules.md) 可能已涵蓋，先讀。不需要 AstrBot。
+- **狀態**：主人說先看一週實際狀況。
+
+## 10. 獨立的小面板
+- **想法**：本機網頁、直接讀自己的資料：點數（餘額、待核准、商店、願望）、她認識的人（`memory-store/ask.py people`）、最近記憶與聊天摘要。AstrBot 面板依賴 Dashboard 登入與插件後端，無法直接搬出來，所以另做。
+- **狀態**：先擱置，避免多一個要維護的東西。
+
+## 11. 每輪自動注入人物卡
+- **盲測結果**：保證「記憶在場」有用，不改善演技；卡寫成清單她會逐條背出來、演過頭。她現在約一半回覆沒先查記憶。
+- **想法**：卡要短、只寫幾句感覺，不放機制字眼；主要用在陌生人和熟人，主人那側影響小。
+- **狀態**：之後升級再做。
+
+## 12. 熟人越界與名字消毒（安全相關）
+- **熟人越界**：盲測第 7 題，沒規則時她會對熟人說出最私密的設定。要不要補邊界由主人決定。
+- **名字消毒（建議最先做）**：陌生人的顯示名稱可能夾指令，目前原封放進給她看的訊息與摘要。進提示詞前去掉標籤、控制字元、雙向文字覆寫、疑似密鑰並截斷（參考 memory_companion 的 `sanitize_roster_text`）。
+
+## 13. 人格 v2 盲測待投票
+- `eval/blind_persona.html`（8 題）還沒投票。v2 拿掉示範句的動作括號與抱書描述，表面重複消失（7/8 → 0/8），但回覆短了一半，要用眼睛判斷有沒有變乾。主人另請其他 AI 協助校準時可一併使用。
+
+## 14. 之後再說
+- 白名單（只處理主人與指定 AI 的 ID）：主人說是自己的伺服器，先不做；邀請不認識的人才做。
+- 分量分六檔、可由主人覆寫；刻骨記憶永不衰減；「忘得快慢看人」：借自 memory_companion，目前信任度與親密度兩個數字夠用，記憶累積幾週才看得出差別。
+- 主動訊息：風險較高，要頻率上限。
+- 離線提示、每人頻率上限、記憶庫備份、log 輪替。
+
+## 15. 提醒與限制
+- **登入**：長期 token 約一年，到期前重新 `claude setup-token`；第一組舊 token 要到 `claude.ai/settings/claude-code` 撤銷。
+- **授權**：memory_companion、private_companion 等是 AGPL-3.0；借想法沒事，把程式碼搬進本倉庫公開散布會繼承 AGPL。
+- **平台**：private_companion 宣告支援 QQ、微信、Telegram 私聊、抖音，不含 Discord。
+- **推送前**：遠端是公開倉庫；提交內含主人 Discord ID、本機路徑；Claude娘 頭像與立繪是畫師同人作品，公開前先決定。

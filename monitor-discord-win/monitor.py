@@ -131,14 +131,14 @@ def now_iso():
 
 # ---------- Discord voice message: ogg/opus + duration + waveform ----------
 
-VOICE_MAX_SECONDS = 60.0   # same caps as bridge/voice_msg.py
+VOICE_MAX_SECONDS = 60.0   # 60 s cap (Discord voice-message format, see docs/bridge-plugin.md section 5)
 VOICE_WAVE_POINTS = 256
 VOICE_BITRATE = "48k"
 
 
 def make_voice(src, cfg=None):
     """Convert any audio file to a Discord voice message (same spec as
-    bridge/voice_msg.py): one .ogg (Opus) + duration_secs + 256-point
+    docs/bridge-plugin.md section 5): one .ogg (Opus) + duration_secs + 256-point
     base64 waveform (0-255). Returns (ogg_path, duration, waveform_b64, tmpdir)."""
     ff = (cfg or {}).get("ffmpeg") or shutil.which("ffmpeg")
     if not ff or not os.path.exists(ff):

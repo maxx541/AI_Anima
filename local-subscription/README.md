@@ -15,7 +15,7 @@ Discord <──(REST：文字/圖片/語音訊息)── monitor.py <── repl
 ```
 
 - `monitor-discord-win/monitor.py`：確定性程式，不寫文字。收訊息、**依 `is_owner` 分流**、發 outbox。
-  唯一持有 bot token。支援文字、圖片附件、Discord 語音訊息（ogg/opus＋波形，規格同 `bridge/.../voice_msg.py`）。
+  唯一持有 bot token。支援文字、圖片附件、Discord 語音訊息（ogg/opus＋波形，規格見 [`docs/bridge-plugin.md`](../docs/bridge-plugin.md) 第 5 節，由 `monitor.py` 自己轉檔）。
 - **桌面 worker**：一個長時間待命的 Claude Code 桌面 session，只看主人的 queue，照 `worker-prompt-discord.md`
   走「人格＋記憶＋情緒」流程。用 Monitor 工具跑 `wait_queue.py` 被叫醒（Monitor 單次最長 30 分鐘，到期要重啟，
   空窗期間的訊息會留在 queue，回來後一次處理）。

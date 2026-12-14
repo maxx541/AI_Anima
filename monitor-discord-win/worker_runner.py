@@ -113,6 +113,7 @@ def run_claude(ids, sess):
     cmd = [CLAUDE, "-p", "--output-format", "text",
            "--session-id" if first else "--resume", sess["id"],
            "--permission-mode", "dontAsk",
+           "--effort", os.environ.get("CLAUDE_NIANG_EFFORT", "low"),
            "--allowedTools", *ALLOWED, "--disallowedTools", *DENIED]
     if GUEST:
         # no MCP servers; ignore the owner's user-level settings (hooks, permissions)
@@ -121,6 +122,25 @@ def run_claude(ids, sess):
                PYTHONIOENCODING="utf-8")
     if GUEST:  # do not load the owner's global CLAUDE.md (personal rules, name)
         env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
+    # Long-lived login for unattended runs (`claude setup-token`). Kept in a file
+    # outside the repo and given ONLY to this child process, never to the user's
+    # own shell. Never logged.
+    tok_path = os.path.expanduser("~/.config/muse-discord-claude-niang/claude_oauth_token")
+    if os.path.exists(tok_path):
+        tok = open(tok_path, encoding="utf-8").read().strip()
+        if tok:
+            env["CLAUDE_CODE_OAUTH_TOKEN"] = tok
+    elif not env.get("CLAUDE_CODE_OAUTH_TOKEN"):
+        # Not inherited (this process started before the variable was set): read it
+        # from the user's persistent environment instead of requiring an app restart.
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                tok = winreg.QueryValueEx(k, "CLAUDE_CODE_OAUTH_TOKEN")[0].strip()
+            if tok:
+                env["CLAUDE_CODE_OAUTH_TOKEN"] = tok
+        except Exception:
+            pass
     try:
         r = subprocess.run(cmd, input=prompt.encode("utf-8"), capture_output=True,
                            cwd=GUEST_DIR if GUEST else ROOT, env=env, timeout=CALL_TIMEOUT)

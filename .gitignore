@@ -32,3 +32,7 @@ __pycache__/
 # Claude娘 personal folder (private)
 home/
 monitor-discord-win/monitor.log
+rewards/ledger.json
+rewards/.lock
+rewards/shop.json
+eval/*.out

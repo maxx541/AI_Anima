@@ -175,6 +175,9 @@ def make_voice(src, cfg=None):
 
 # ---------- keyword pre-filter (non-owner messages only) ----------
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rewards as _rewards
+
 class ContentFilter:
     """Drops messages containing listed keywords BEFORE they reach any Claude
     call. Keeps per-user strikes (counts only, never message text)."""
@@ -251,7 +254,7 @@ class Core:
         self.p = {n: os.path.join(state_dir, n) for n in (
             "reply_queue.json", "reply_queue_guest.json", "reply_outbox.json",
             "reply_outbox.rejected.json", "seen.json", "sent.json",
-            "bot_state.json")}
+            "bot_state.json", "chat_log.json", "ambient_buffer.json")}
         self.channels = {str(c) for c in cfg.get("channels", [])}
         self.owners = {str(o) for o in cfg.get("owners", [])}
         self.bot_id = None
@@ -325,6 +328,24 @@ class Core:
                 log("filtered [%s] from user %s%s" % (hit, aid, " -> now blocked 24h" if blocked else ""))
                 return None
 
+        # Owner "!" commands for the reward ledger: handled here by code, never by the LLM.
+        txt = (m.get("content") or "").replace("<@%s>" % self.bot_id, "").strip()
+        if aid in self.owners and not is_bot and txt[:1] in ("!", "！"):
+            parts = txt[1:].split()
+            if parts and parts[0] in _rewards.OWNER_CMDS:
+                os.environ["REWARDS_OWNER"] = "1"
+                try:
+                    reply = _rewards.owner_cmd(parts[0], parts[1:])
+                finally:
+                    os.environ.pop("REWARDS_OWNER", None)
+                with file_lock(self.p["reply_outbox.json"]):
+                    box = read_json(self.p["reply_outbox.json"], [])
+                    box.append({"id": "rw:%s" % m["id"], "reply_to": "%s:%s" % (chan, m["id"]),
+                                "channel": chan, "text": reply})
+                    write_json(self.p["reply_outbox.json"], box)
+                log("owner reward command:", parts[0])
+                return None
+
         item_id = "%s:%s" % (chan, m["id"])
         with file_lock(self.p["seen.json"]):
             seen = read_json(self.p["seen.json"], [])
@@ -351,16 +372,73 @@ class Core:
             "attachments": [a.get("url") for a in m.get("attachments", [])],
             "received_at": now_iso(),
         }
+        self.log_chat(item)
+        if (not item["mentioned"] and not item["is_owner"] and self.cfg.get("split_by_owner", True)
+                and not is_dm):
+            self.buffer_ambient(item)  # layer 1: collect, deliver as one digest
+            return None
         # Split by trust: only the owner's messages reach the full-power worker.
         # Everyone else goes to the guest queue, handled by a restricted runner.
         qname = "reply_queue.json" if (item["is_owner"] or not self.cfg.get("split_by_owner", True)) \
             else "reply_queue_guest.json"
         with file_lock(self.p[qname]):
             q = read_json(self.p[qname], [])
+            if not item["mentioned"] and not item["is_owner"]:
+                # ambient (not addressed to her) chatter from others: keep the backlog small
+                if len(text.strip()) < 2 or sum(1 for i in q if not i.get("mentioned")) >= 6:
+                    return None
             q.append(item)
             write_json(self.p[qname], q)
         log("queued", item_id, "from", item["user_name"], "->", qname)
         return item
+
+    # -- chat log + ambient digest --
+    def log_chat(self, item):
+        with file_lock(self.p["chat_log.json"]):
+            lg = read_json(self.p["chat_log.json"], [])
+            lg.append({"mid": item["message_id"], "chan": item["channel"], "uid": item["user"],
+                       "name": item["user_name"] or "?", "text": (item["text"] or "")[:500],
+                       "t": time.time(), "owner": item["is_owner"]})
+            write_json(self.p["chat_log.json"], lg[-800:])
+
+    def buffer_ambient(self, item):
+        """Un-addressed chatter from others waits here; at DIGEST_SIZE messages (or DIGEST_MAX_AGE)
+        it becomes ONE digest item for the restricted guest worker."""
+        if len((item["text"] or "").strip()) < 2:
+            return
+        with file_lock(self.p["ambient_buffer.json"]):
+            buf = read_json(self.p["ambient_buffer.json"], {})
+            lst = buf.setdefault(item["channel"], [])
+            lst.append({"mid": item["message_id"], "uid": item["user"], "name": item["user_name"] or "?",
+                        "text": item["text"][:300], "t": time.time()})
+            write_json(self.p["ambient_buffer.json"], buf)
+        self.flush_ambient()
+
+    def flush_ambient(self):
+        size = int(self.cfg.get("digest_size", 10))
+        max_age = int(self.cfg.get("digest_max_age", 1800))
+        with file_lock(self.p["ambient_buffer.json"]):
+            buf = read_json(self.p["ambient_buffer.json"], {})
+            ready = {c: l for c, l in buf.items() if l and (len(l) >= size or time.time() - l[0]["t"] >= max_age)}
+            if not ready:
+                return
+            for c in ready:
+                buf[c] = []
+            write_json(self.p["ambient_buffer.json"], buf)
+        for chan, lst in ready.items():
+            dig = {
+                "id": "%s:digest-%d" % (chan, int(time.time())), "channel": chan, "guild": "",
+                "channel_type": "channel", "message_id": "digest", "user": "", "user_name": "聊天摘要",
+                "is_bot": False, "is_owner": False, "kind": "digest", "mentioned": False,
+                "text": "最近 %d 則沒有點名你的聊天（舊到新）：\n" % len(lst) + "\n".join(
+                    "[%s] %s(%s): %s" % (x["mid"], x["name"], x["uid"], x["text"]) for x in lst),
+                "attachments": [], "received_at": now_iso(),
+            }
+            with file_lock(self.p["reply_queue_guest.json"]):
+                q = read_json(self.p["reply_queue_guest.json"], [])
+                q = [i for i in q if i.get("kind") != "digest"][-5:] + [dig]  # keep only the newest digest
+                write_json(self.p["reply_queue_guest.json"], q)
+            log("digest queued:", len(lst), "messages in", chan)
 
     # -- outbound --
     def split(self, text):
@@ -378,6 +456,7 @@ class Core:
     def process_outbox(self, send):
         """send(channel, text, reply_to_message_id|None, file_paths|None)
         -> (ok, permanent_error_or_None)."""
+        self.flush_ambient()
         with file_lock(self.p["reply_outbox.json"]):
             box = read_json(self.p["reply_outbox.json"], [])
         if not box:
@@ -547,6 +626,53 @@ class Discord:
         return False, None  # 0 / 5xx: transient
 
 
+def register_commands(core, dc):
+    """Register the owner's slash commands as guild commands (they appear instantly)."""
+    gids = {str(g) for g in core.cfg.get("guild_ids", [])}
+    if not gids:
+        for ch in core.channels:
+            st, d = dc.request("GET", "/channels/%s" % ch)
+            if st == 200 and d.get("guild_id"):
+                gids.add(str(d["guild_id"]))
+    for gid in gids:
+        st, d = dc.request("PUT", "/applications/%s/guilds/%s/commands" % (core.bot_id, gid), _rewards.COMMANDS_JSON)
+        if st == 200:
+            log("slash commands registered in guild", gid, "(%d)" % len(d))
+        else:
+            log("slash command registration FAILED", st, str(d)[:200],
+                "- if this is 403/Missing Access, re-invite the bot with the applications.commands scope")
+
+
+def handle_interaction(core, dc, it):
+    """INTERACTION_CREATE: owner-only slash commands for the reward ledger."""
+    try:
+        user = (it.get("member") or {}).get("user") or it.get("user") or {}
+        is_owner = str(user.get("id", "")) in core.owners
+        data = it.get("data") or {}
+        name = data.get("name", "")
+        cb = "/interactions/%s/%s/callback" % (it["id"], it["token"])
+        if it.get("type") == 4:  # autocomplete
+            choices = []
+            if is_owner:
+                focused = next((o for o in data.get("options", []) if o.get("focused")), {})
+                choices = [{"name": l, "value": v} for l, v in _rewards.autocomplete(name, str(focused.get("value", "")))]
+            dc.request("POST", cb, {"type": 8, "data": {"choices": choices}})
+            return
+        if it.get("type") != 2:
+            return
+        if not is_owner:
+            log("slash command refused for non-owner", user.get("id"))
+            dc.request("POST", cb, {"type": 4, "data": {"content": "這是只有主人能用的指令。", "flags": 64}})
+            return
+        opts = {o["name"]: o.get("value") for o in data.get("options", [])}
+        reply = _rewards.slash_to_owner(name, opts)
+        log("owner slash command:", name)
+        dc.request("POST", cb, {"type": 4, "data": {"content": reply[:1900], "flags": 64,
+                                                       "allowed_mentions": {"parse": []}}})
+    except Exception as e:  # never let a bad interaction kill the gateway loop
+        log("interaction error:", type(e).__name__, e)
+
+
 async def gateway_loop(core, dc, token, state_dir):
     import websockets
     session = {"id": None, "seq": None, "url": None}
@@ -587,8 +713,11 @@ async def gateway_loop(core, dc, token, state_dir):
                                 core.bot_id = str(d["user"]["id"])
                                 backoff = 2
                                 log("READY as", d["user"].get("username"), "id", core.bot_id)
+                                asyncio.get_running_loop().run_in_executor(None, register_commands, core, dc)
                             elif t == "MESSAGE_CREATE":
                                 core.handle_message(d)
+                            elif t == "INTERACTION_CREATE":
+                                asyncio.get_running_loop().run_in_executor(None, handle_interaction, core, dc, d)
                         elif op == 1:
                             await ws.send(json.dumps({"op": 1, "d": session["seq"]}))
                         elif op == 7:

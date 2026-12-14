@@ -50,6 +50,23 @@ Fill in the bracketed parts for your bot before use:
      a successful send. If you skip an item, remove it yourself.
 5. Write both files atomically (write temp file, then rename) and never
    hold them open. The monitor polls the outbox every 2 seconds.
+   Do the read-modify-write while holding the same lock the monitor uses
+   (`<file>.lock`, e.g. `reply_outbox.json.lock`), so neither side
+   overwrites the other's change:
+   ```python
+   import fcntl, json, os
+   path = "monitor-slack/reply_outbox.json"
+   with open(path + ".lock", "a+") as lock:
+       fcntl.flock(lock, fcntl.LOCK_EX)
+       try:
+           items = json.load(open(path)) if os.path.exists(path) else []
+       except ValueError:
+           items = []
+       items.append({"id": "...", "reply_to": "...", "channel": "...", "text": "..."})
+       with open(path + ".tmp", "w") as f:
+           json.dump(items, f, ensure_ascii=False, indent=1)
+       os.replace(path + ".tmp", path)
+   ```
 
 ## Per-reply flow: persona + memory + emotion (every message)
 

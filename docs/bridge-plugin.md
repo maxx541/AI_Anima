@@ -51,6 +51,7 @@ AI（雲端）──MCP/HTTPS + Bearer──▶ 公開入口（如 Tailscale Fun
 | 唯讀 | `lookup_galgame` | 查 VNDB / Bangumi 的遊戲資料（純文字） |
 | media | `play_bilibili_song` | **一步完成**：搜尋、挑選、下載，回傳一次性下載碼 |
 | media | `prepare_bilibili_audio` | 指定 BV 號下載音檔，回傳一次性下載碼 |
+| media | `make_voice_message` | 把一段短語音（mp3/m4a/ogg/wav，base64，≤1 MiB、≤60 秒）轉成 **Discord 語音訊息用的 .ogg（Opus）**，回傳一次性下載碼、`durationSecs` 與 256 點 base64 波形 |
 | media | `galgame_card` | 產生遊戲資訊卡 PNG（封面只在 VNDB 分級全為安全時才畫） |
 | phone | `phone_set_state` / `phone_notify` / `phone_alarm` / `phone_cancel_alarm` / `phone_list_alarms` | 手機端顯示與鬧鐘，見 [`phone-end.md`](phone-end.md) |
 
@@ -64,7 +65,7 @@ AI（雲端）──MCP/HTTPS + Bearer──▶ 公開入口（如 Tailscale Fun
   → AI 用 downloadPath 取檔（免 token，一次性）→ 以附件送進 Discord
 ```
 
-護欄（預設值在 `main.py` / `audio_vault.py`）：
+護欄（預設值在 `main.py` / `audio_vault.py`；語音訊息工具共用同一個暫存庫與每小時額度）：
 - 時長 60 秒～8 分鐘（過短的預告/片段會跳過）、檔案 ≤ 8 MiB
 - 全域每小時 120 次、一次一首、單次 40 秒期限
 - 暫存庫最多 3 個檔案；下載碼 10 分鐘過期、**第一次下載成功後即刪除**
@@ -90,7 +91,16 @@ Discord 的語音訊息是特殊格式，入口程式（monitor）送出時要�
 3. 在該附件的 metadata 帶上 `duration_secs`（秒）與 `waveform`（256 點、每點 0–255 的振幅，base64）；
 4. 時長與波形可用 `ffprobe` 取時長、`ffmpeg` 轉 8 kHz 單聲道 PCM 後分段取峰值算出。
 
-這一步屬於 **Discord 入口（monitor）** 的責任，不在橋裡；橋只負責產生/暫存音檔並給一次性下載碼。
+**橋端工具 `make_voice_message`** 負責上面第 1、3、4 步的準備工作：
+
+```text
+AI 把 TTS 產生的音檔（base64）傳給 make_voice_message
+  → 橋：魔術位元組驗類型 → ffprobe 驗時長（≤60 秒）→ ffmpeg 轉單聲道 48 kHz Opus .ogg
+       → 算 256 點波形 → 存入暫存庫 → 回傳 { downloadPath（一次性）, durationSecs, waveform }
+  → AI 取檔 → 入口（monitor）以 flags=8192、content 空、附件 metadata 帶 duration_secs/waveform 送出
+```
+
+實際「送出」這一步屬於 **Discord 入口（monitor）** 的責任，不在橋裡。
 本 repo 的 [`monitor-discord/`](../monitor-discord/README.md) 說明入口接法。
 
 ## 6. 手機信箱（phone 類別）

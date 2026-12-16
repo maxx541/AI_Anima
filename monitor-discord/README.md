@@ -84,3 +84,11 @@ muse-discord `config.yaml`，或直接照範例改：
 `../monitor-slack/` 是備用入口（Socket Mode 版，ATRI 已連通）。
 同一個人格/記憶可以兩邊共用，但**同一時間只開一個入口回覆**，
 避免雙邊同時回同一件事。切換入口先跟主人確認。
+
+## Ack 檢查站（喚醒可靠性）
+
+喚醒遺失時 lease 會讓 bot 卡著「輸入中」等重試。
+[ack-checkpoint.md](ack-checkpoint.md)：worker 開始寫時
+回丟 ack 標記，hook 檢查站分辨「正在寫／喚醒遺失」，
+60 秒沒 ack 重喚醒、ack 後 3 分鐘沒回覆保底重喚醒，
+「Why no reply?」卡片可直接查狀態（不經 LLM）。
